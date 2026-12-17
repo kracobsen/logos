@@ -93,6 +93,24 @@ struct SignInTests {
         }
     }
 
+    @Test("Signing in saves the username and password it used, for signing in again by itself")
+    func savesCredentials() async throws {
+        _ = try await signIn(username: "listener", password: "listenerpass")
+        #expect(try tokens.loadCredentials() == .listener)
+    }
+
+    @Test("If the credentials can't be saved, signing in still works")
+    func credentialsSaveFails() async throws {
+        let tokens = FailingCredentialsStore()
+        let result = try await SignIn(api: server, tokenStore: tokens, database: database)
+            .signIn(address: "abs.example.com", username: "listener", password: "listenerpass")
+        guard case .signedIn = result else {
+            Issue.record("Expected signed in, got \(result)")
+            return
+        }
+        #expect(try tokens.load() != nil)
+    }
+
     @Test("Can't reach the Server")
     func unreachable() async throws {
         server.isReachable = { _ in false }
@@ -229,4 +247,17 @@ struct SignInTests {
             try await relaxed.signIn(address: "http://abs.example.com", username: "listener", password: "listenerpass")
         }
     }
+}
+
+/// A token store whose credentials can't be saved, as a Keychain that refuses the second item.
+private final class FailingCredentialsStore: TokenStore {
+    struct Refused: Error {}
+    let tokens = InMemoryTokenStore()
+
+    func load() throws -> TokenPair? { try tokens.load() }
+    func save(_ pair: TokenPair) throws { try tokens.save(pair) }
+    func loadCredentials() throws -> SignInCredentials? { nil }
+    func saveCredentials(_ credentials: SignInCredentials) throws { throw Refused() }
+    func clearCredentials() throws {}
+    func clear() throws { try tokens.clear() }
 }

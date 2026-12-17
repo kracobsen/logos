@@ -42,12 +42,14 @@ public struct LibraryOption: Sendable, Hashable, Identifiable {
     }
 }
 
-/// A sign-in waiting for the user to pick one of several book Libraries. Holds the new tokens in memory only.
+/// A sign-in waiting for the user to pick one of several book Libraries. Holds the new tokens and the credentials in
+/// memory only.
 public struct LibraryChoice: Sendable, Hashable {
     /// The book Libraries, in the Server's order.
     public let libraries: [LibraryOption]
     let server: URL
     let user: SignedInUser
+    let credentials: SignInCredentials
 }
 
 public enum SignInResult: Sendable, Hashable {
@@ -61,8 +63,9 @@ public enum SignInResult: Sendable, Hashable {
 ///
 /// Steps, in order: `/status` (reachable, version ≥ 2.36, local sign-in allowed), `POST /login` for the token pair,
 /// then the Library list with podcast Libraries hidden. One book Library is picked automatically. Signing in ends by
-/// saving the tokens to the token store and then the ``ServerIdentity`` to the database; the identity is what makes
-/// launch skip sign-in. The password is only ever sent to the Server, never stored.
+/// saving the tokens and the ``SignInCredentials`` to the token store and then the ``ServerIdentity`` to the
+/// database; the identity is what makes launch skip sign-in. The credentials let ``Auth`` sign in again by itself
+/// when the Server rejects the refresh token.
 ///
 /// Only HTTPS is used, and a bare host gets `https://` added.
 public struct SignIn: Sendable {
@@ -114,7 +117,8 @@ public struct SignIn: Sendable {
         }
         let books = libraries.filter { $0.mediaType == .book }.map { LibraryOption(id: $0.id, name: $0.name) }
 
-        let choice = LibraryChoice(libraries: books, server: server, user: user)
+        let credentials = SignInCredentials(username: username, password: password, userID: user.id)
+        let choice = LibraryChoice(libraries: books, server: server, user: user, credentials: credentials)
         switch books.count {
         case 0:
             await logOut(user, on: server)
@@ -187,7 +191,8 @@ public struct SignIn: Sendable {
         return key(one) != nil && key(one) == key(other)
     }
 
-    /// Finishes a sign-in with the user's pick: saves the tokens, then the identity.
+    /// Finishes a sign-in with the user's pick: saves the tokens, then the identity. The credentials are saved too;
+    /// if they can't be, signing in still works, only without signing in again by itself.
     public func choose(_ library: LibraryOption, from choice: LibraryChoice) throws(SignInError) -> ServerIdentity {
         let identity = ServerIdentity(
             serverURL: choice.server,
@@ -202,6 +207,11 @@ public struct SignIn: Sendable {
         } catch {
             log.error("Sign-in: couldn't save: \(String(describing: error), privacy: .public)")
             throw .couldNotSave
+        }
+        do {
+            try tokenStore.saveCredentials(choice.credentials)
+        } catch {
+            log.error("Sign-in: couldn't save the credentials: \(String(describing: error), privacy: .public)")
         }
         log.notice("Signed in")
         return identity

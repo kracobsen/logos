@@ -84,7 +84,8 @@ public actor Connection {
         following?.cancel()
     }
 
-    /// Signs in again as the same Server user: on success the new tokens are saved and used, and needs sign-in ends.
+    /// Signs in again as the same Server user: on success the new tokens and credentials are saved, the tokens used,
+    /// and needs sign-in ends.
     /// The Library, Downloads and the outbox are untouched; the caller resumes sync, sending and Downloads.
     ///
     /// Refused (with nothing changed) for another Server (``SignInError/differentServer``) or another Server user
@@ -103,7 +104,9 @@ public actor Connection {
         let tokens = try await signIn.logInAgain(
             as: identity, address: address, username: username, password: password)
         do {
-            try await auth.signedInAgain(with: tokens)
+            try await auth.signedInAgain(
+                with: tokens,
+                credentials: SignInCredentials(username: username, password: password, userID: identity.userID))
         } catch {
             throw .couldNotSave
         }

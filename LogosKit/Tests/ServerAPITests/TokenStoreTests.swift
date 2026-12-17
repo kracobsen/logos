@@ -16,9 +16,22 @@ struct TokenStoreTests {
         try store.clear()
         #expect(try store.load() == nil)
         try store.clear()
+
+        let credentials = SignInCredentials(username: "listener", password: "listenerpass", userID: "user-1")
+        #expect(try store.loadCredentials() == nil)
+        try store.saveCredentials(credentials)
+        #expect(try store.loadCredentials() == credentials)
+        try store.clearCredentials()
+        #expect(try store.loadCredentials() == nil)
+
+        try store.save(pair)
+        try store.saveCredentials(credentials)
+        try store.clear()
+        #expect(try store.load() == nil)
+        #expect(try store.loadCredentials() == nil)
     }
 
-    @Test("In memory: saves, replaces and clears the pair")
+    @Test("In memory: saves, replaces and clears the pair and the credentials")
     func inMemory() throws {
         try Self.roundTrip(InMemoryTokenStore())
     }

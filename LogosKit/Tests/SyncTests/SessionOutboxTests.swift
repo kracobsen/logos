@@ -242,8 +242,7 @@ struct SessionOutboxTests {
         let fixture = try await SignedInFixture()
         try fixture.haveBooks(["a"])
         try await fixture.listen("a", from: 0, for: 5)
-        fixture.server.revokeAccessTokens()
-        fixture.server.revokeRefreshTokens()
+        try fixture.rejectSignIn()
         let outbox = fixture.outbox()
 
         #expect(await outbox.send() == .needsSignIn)

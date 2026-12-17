@@ -6,10 +6,12 @@ import Sync
 import Testing
 
 extension SignedInFixture {
-    /// The Server rejects every token: the next call that refreshes enters needs sign-in.
-    func rejectSignIn() {
+    /// The Server rejects every token and there's no saved password: the next call that refreshes enters needs
+    /// sign-in.
+    func rejectSignIn() throws {
         server.revokeAccessTokens()
         server.revokeRefreshTokens()
+        try tokens.clearCredentials()
     }
 
     func signIn() -> SignIn {
@@ -34,7 +36,7 @@ struct NeedsSignInTests {
         var states = await sync.connection.updates().makeAsyncIterator()
         #expect(await states.next() == .signedIn)
 
-        fixture.rejectSignIn()
+        try fixture.rejectSignIn()
         #expect(await sync.sync(.manual) == .needsSignIn)
 
         #expect(await sync.connection.state == .needsSignIn)
@@ -46,7 +48,7 @@ struct NeedsSignInTests {
         let fixture = try await SignedInFixture()
         try fixture.haveBooks(["a"])
         let sync = fixture.librarySync()
-        fixture.rejectSignIn()
+        try fixture.rejectSignIn()
         _ = await sync.sync(.manual)
         let before = fixture.server.requests.count
 
@@ -62,7 +64,7 @@ struct NeedsSignInTests {
         let fixture = try await SignedInFixture()
         try fixture.haveBooks(["a"])
         let sync = fixture.librarySync()
-        fixture.rejectSignIn()
+        try fixture.rejectSignIn()
         _ = await sync.sync(.manual)
         try await fixture.listen("a", from: 0, for: 30)
         let identity = try fixture.database.serverIdentity()
@@ -76,6 +78,18 @@ struct NeedsSignInTests {
         #expect(await sync.outbox.send() == .sent(delivered: 1, rejected: 0))
         #expect(await sync.sync(.manual) == .synced)
         #expect(try fixture.database.serverIdentity() == identity)
+        #expect(try fixture.tokens.loadCredentials() == .listener)
+    }
+
+    @Test("With the saved password, a rejected refresh signs in again by itself: no needs sign-in, sync goes on")
+    func savedPasswordSignsInAgain() async throws {
+        let fixture = try await SignedInFixture(books: [FakeServer.book("A")])
+        let sync = fixture.librarySync()
+        fixture.server.revokeAccessTokens()
+        fixture.server.revokeRefreshTokens()
+
+        #expect(await sync.sync(.manual) == .synced)
+        #expect(await sync.connection.state == .signedIn)
     }
 
     @Test("Signing in again leaves the Library, progress and outbox untouched")
@@ -84,7 +98,7 @@ struct NeedsSignInTests {
         try fixture.haveBooks(["a"])
         let sync = fixture.librarySync()
         try await fixture.listen("a", from: 0, for: 30)
-        fixture.rejectSignIn()
+        try fixture.rejectSignIn()
         _ = await sync.sync(.manual)
         let rows = try fixture.database.libraryRows()
         let sessions = try fixture.database.listeningSessions()
@@ -103,7 +117,7 @@ struct NeedsSignInTests {
         let fixture = try await SignedInFixture()
         fixture.server.accounts.append(.init(id: "user-other", username: "other", password: "otherpass"))
         let sync = fixture.librarySync()
-        fixture.rejectSignIn()
+        try fixture.rejectSignIn()
         _ = await sync.sync(.manual)
         let stored = try fixture.tokens.load()
 
@@ -122,7 +136,7 @@ struct NeedsSignInTests {
     func differentServer() async throws {
         let fixture = try await SignedInFixture()
         let sync = fixture.librarySync()
-        fixture.rejectSignIn()
+        try fixture.rejectSignIn()
         _ = await sync.sync(.manual)
         let before = fixture.server.requests.count
 
@@ -138,7 +152,7 @@ struct NeedsSignInTests {
     func sameServerTypedDifferently() async throws {
         let fixture = try await SignedInFixture()
         let sync = fixture.librarySync()
-        fixture.rejectSignIn()
+        try fixture.rejectSignIn()
         _ = await sync.sync(.manual)
 
         try await sync.connection.signInAgain(
@@ -152,7 +166,7 @@ struct NeedsSignInTests {
     func wrongPassword() async throws {
         let fixture = try await SignedInFixture()
         let sync = fixture.librarySync()
-        fixture.rejectSignIn()
+        try fixture.rejectSignIn()
         _ = await sync.sync(.manual)
 
         await #expect(throws: SignInError.wrongCredentials) {

@@ -3,7 +3,8 @@ import Foundation
 
 /// Why ``Auth`` couldn't make an authenticated call.
 public enum AuthError: Error, Sendable, Hashable {
-    /// No tokens, or the Server rejected the refresh token. Only signing in again helps.
+    /// No tokens, or the Server rejected the refresh token and there was no saved password that still works. Only
+    /// the listener signing in again helps.
     case needsSignIn
     /// The call (or a refresh it needed) failed. Not a sign-in problem; try again at the next trigger.
     case server(ServerAPIError)
@@ -18,7 +19,10 @@ public enum AuthError: Error, Sendable, Hashable {
 /// - The rotated pair is saved to the token store before any request uses it.
 /// - A refresh that fails on the network (or is rate-limited) is tried again at the next trigger, never in a loop.
 ///   If it was only refreshing ahead of time, the still-valid token is used meanwhile.
-/// - A refresh the Server rejects (401) means Needs sign-in: from then on calls fail without reaching the Server.
+/// - A refresh the Server rejects (401) is followed, in the same shared refresh, by signing in again with the saved
+///   ``SignInCredentials``. If that can't reach the Server, it is tried again at the next trigger.
+/// - Needs sign-in comes only when there are no saved credentials, the Server rejects them (they are then
+///   forgotten), or they now sign in as another Server user. From then on calls fail without reaching the Server.
 /// - Lifetimes come from the JWT's `exp`; a token without a readable `exp` is refreshed only on a 401.
 public actor Auth {
     /// Refresh ahead of time when less than this is left on the access token.
@@ -32,7 +36,7 @@ public actor Auth {
     private var tokens: TokenPair?
     private var refreshing: Task<TokenPair, any Error>?
     /// True once the Server has rejected the refresh token (or there are no tokens): Needs sign-in. Only
-    /// ``signedInAgain(with:)`` leaves it.
+    /// ``signedInAgain(with:credentials:)`` leaves it.
     public private(set) var needsSignIn = false {
         didSet {
             guard needsSignIn != oldValue else { return }
@@ -99,13 +103,19 @@ public actor Auth {
     }
 
     /// The listener signed in again as the same user (the caller has checked that): the new pair is saved, then
-    /// used, and Needs sign-in ends. If it can't be saved, nothing changes.
-    public func signedInAgain(with pair: TokenPair) throws(AuthError) {
+    /// used, and Needs sign-in ends. If it can't be saved, nothing changes. The credentials are saved too, for
+    /// signing in again by itself next time; if they can't be, signing in still counts.
+    public func signedInAgain(with pair: TokenPair, credentials: SignInCredentials) throws(AuthError) {
         do {
             try tokenStore.save(pair)
         } catch {
             log.error("Couldn't save the tokens from signing in again: \(String(describing: error), privacy: .public)")
             throw .tokenStoreFailed
+        }
+        do {
+            try tokenStore.saveCredentials(credentials)
+        } catch {
+            log.error("Couldn't save the credentials: \(String(describing: error), privacy: .public)")
         }
         refreshing?.cancel()
         refreshing = nil
@@ -115,7 +125,8 @@ public actor Auth {
     }
 
     /// Signing out: a best-effort `POST /logout` with the refresh token (so the Server revokes it), then the stored
-    /// pair is cleared. From then on every call fails with ``AuthError/needsSignIn`` without reaching the Server.
+    /// pair and the credentials are cleared. From then on every call fails with ``AuthError/needsSignIn`` without
+    /// reaching the Server.
     public func signOut() async {
         let refreshToken = tokens?.refreshToken ?? (try? tokenStore.load())?.refreshToken
         needsSignIn = true
@@ -132,7 +143,7 @@ public actor Auth {
         do {
             try tokenStore.clear()
         } catch {
-            log.error("Couldn't clear the tokens: \(String(describing: error), privacy: .public)")
+            log.error("Couldn't clear the tokens and credentials: \(String(describing: error), privacy: .public)")
         }
     }
 
@@ -179,7 +190,12 @@ public actor Auth {
             task = refreshing
         } else {
             task = Task { [server, api, tokenStore] in
-                let user = try await api.refresh(on: server, refreshToken: stale.refreshToken)
+                let user: SignedInUser
+                do {
+                    user = try await api.refresh(on: server, refreshToken: stale.refreshToken)
+                } catch ServerAPIError.unauthorized {
+                    user = try await Self.signInWithSavedCredentials(on: server, api: api, tokenStore: tokenStore)
+                }
                 // Signed out or in again meanwhile: this pair must not overwrite what's stored now.
                 try Task.checkCancellation()
                 do {
@@ -202,7 +218,7 @@ public actor Auth {
         } catch ServerAPIError.unauthorized {
             guard refreshing == task else { throw .server(.unauthorized) }  // stale: from before signing in again
             finish(task, with: nil)
-            log.notice("The Server rejected the refresh token: needs sign-in")
+            log.notice("The Server rejected the refresh token, and there's no saved password that works: needs sign-in")
             needsSignIn = true
             throw .needsSignIn
         } catch let error as ServerAPIError {
@@ -213,6 +229,43 @@ public actor Auth {
             finish(task, with: nil)
             throw .server(.unreachable(String(describing: error)))
         }
+    }
+
+    /// The Server rejected the refresh token: signs in with the saved credentials instead. Throws `unauthorized`
+    /// (needs sign-in) when there are none, when the Server rejects them (they are then forgotten), or when they now
+    /// sign in as another Server user (that login is revoked). Any other failure is tried again at the next trigger.
+    private static func signInWithSavedCredentials(
+        on server: URL, api: any ServerAPI, tokenStore: any TokenStore
+    ) async throws -> SignedInUser {
+        let saved: SignInCredentials?
+        do {
+            saved = try tokenStore.loadCredentials()
+        } catch {
+            log.error("Couldn't read the credentials: \(String(describing: error), privacy: .public)")
+            saved = nil
+        }
+        guard let saved else { throw ServerAPIError.unauthorized }
+        let user: SignedInUser
+        do {
+            user = try await api.logIn(to: server, username: saved.username, password: saved.password)
+        } catch ServerAPIError.unauthorized {
+            log.notice("The Server rejected the saved password: forgetting it")
+            // Signed out or in again meanwhile: the credentials stored now aren't the rejected ones.
+            try Task.checkCancellation()
+            do {
+                try tokenStore.clearCredentials()
+            } catch {
+                log.error("Couldn't clear the credentials: \(String(describing: error), privacy: .public)")
+            }
+            throw ServerAPIError.unauthorized
+        }
+        guard user.id == saved.userID else {
+            log.notice("The saved password now signs in as another user: refused")
+            try? await api.logOut(on: server, refreshToken: user.tokens.refreshToken)
+            throw ServerAPIError.unauthorized
+        }
+        log.notice("Signed in again with the saved password")
+        return user
     }
 
     private func finish(_ task: Task<TokenPair, any Error>, with pair: TokenPair?) {

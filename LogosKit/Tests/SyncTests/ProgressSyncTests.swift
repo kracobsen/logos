@@ -135,8 +135,7 @@ struct ProgressSyncTests {
         fixture.server.beforeHandling { _ throws(ServerAPIError) in throw .unexpectedStatus(500) }
         #expect(await sync.fetch() == .failed)
         fixture.server.beforeHandling(nil)
-        fixture.server.revokeAccessTokens()
-        fixture.server.revokeRefreshTokens()
+        try fixture.rejectSignIn()
         #expect(await sync.fetch() == .needsSignIn)
 
         #expect(try fixture.database.progress(ofBook: "a") == nil)
