@@ -72,7 +72,7 @@ struct NeedsSignInDownloadsTests {
 
         let fresh = try await fixture.server.logIn(
             to: fixture.server.address, username: "listener", password: "listenerpass")
-        try await auth.signedInAgain(with: fresh.tokens)
+        try await auth.signedInAgain(with: fresh.tokens, credentials: .listener)
         await downloader.resume()
         await fixture.server.transfers.completeAll()
 

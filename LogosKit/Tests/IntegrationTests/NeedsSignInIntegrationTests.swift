@@ -45,10 +45,27 @@ struct NeedsSignInIntegrationTests {
         }
     }
 
-    @Test("A revoked sign-in enters needs sign-in; signing in again as the same user resumes sync")
+    @Test("A revoked sign-in with the saved password signs in again by itself, and sync goes on")
+    func savedPasswordSignsInAgain() async throws {
+        let server = try IntegrationServer.current()
+        let (database, tokens) = try await signedIn(server)
+        let stored = try #require(try tokens.load())
+        try await client.logOut(on: server.baseURL, refreshToken: stored.refreshToken)
+        try tokens.save(TokenPair(accessToken: "rejected", refreshToken: stored.refreshToken))
+        let auth = Auth(server: server.baseURL, api: client, tokenStore: tokens, clock: SystemClock())
+        let sync = LibrarySync(database: database, api: client, auth: auth, clock: SystemClock())
+
+        #expect(await sync.sync(.manual) == .synced)
+        #expect(await sync.connection.state == .signedIn)
+        #expect(try tokens.load()?.refreshToken != stored.refreshToken)
+        await auth.signOut()
+    }
+
+    @Test("A revoked sign-in without a saved password enters needs sign-in; signing in again resumes sync")
     func needsSignInAndBack() async throws {
         let server = try IntegrationServer.current()
         let (database, tokens) = try await signedIn(server)
+        try tokens.clearCredentials()
         let stored = try #require(try tokens.load())
         // The session is revoked elsewhere, and the access token is no longer accepted.
         try await client.logOut(on: server.baseURL, refreshToken: stored.refreshToken)

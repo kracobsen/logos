@@ -238,8 +238,7 @@ struct LibrarySyncTests {
         let sync = fixture.librarySync()
         _ = await sync.sync(.launch)
 
-        fixture.server.revokeAccessTokens()
-        fixture.server.revokeRefreshTokens()
+        try fixture.rejectSignIn()
         #expect(await sync.sync(.manual) == .needsSignIn)
         #expect(try fixture.titles() == ["Kept"])
     }

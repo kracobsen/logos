@@ -60,7 +60,7 @@ struct AuthSignInStateTests {
         #expect(await updates.next() == true)
 
         let fresh = try await server.logIn(to: server.address, username: "listener", password: "listenerpass").tokens
-        try await auth.signedInAgain(with: fresh)
+        try await auth.signedInAgain(with: fresh, credentials: .listener)
 
         #expect(await updates.next() == false)
         #expect(try tokens.load() == fresh)
@@ -75,7 +75,9 @@ struct AuthSignInStateTests {
         let fresh = try await server.logIn(to: server.address, username: "listener", password: "listenerpass").tokens
         tokens.failSaves = true
 
-        await #expect(throws: AuthError.tokenStoreFailed) { try await auth.signedInAgain(with: fresh) }
+        await #expect(throws: AuthError.tokenStoreFailed) {
+            try await auth.signedInAgain(with: fresh, credentials: .listener)
+        }
         #expect(await auth.needsSignIn)
     }
 

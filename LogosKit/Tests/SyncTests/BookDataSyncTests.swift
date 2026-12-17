@@ -138,6 +138,7 @@ struct BookDataSyncTests {
     @Test("When the sign-in is rejected during stage 2, the sync says so")
     func needsSignInDuringStage2() async throws {
         let fixture = try await SignedInFixture(books: numberedBooks(2))
+        try fixture.tokens.clearCredentials()  // no saved password to sign in again with
         fixture.server.beforeHandling { [server = fixture.server] request throws(ServerAPIError) in
             if case .bookDataBatch = request {
                 server.revokeAccessTokens()

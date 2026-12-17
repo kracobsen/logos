@@ -26,6 +26,15 @@ public final class FakeServer: ServerAPI {
         public static let listener = Account(id: "user-listener", username: "listener", password: "listenerpass")
     }
 
+    /// Changes `account`'s password, as the listener would on the Server's web page: saved credentials stop working.
+    public func changePassword(of account: Account, to password: String) {
+        state.withLock { state in
+            for index in state.accounts.indices where state.accounts[index].id == account.id {
+                state.accounts[index].password = password
+            }
+        }
+    }
+
     /// A request the Server received.
     public enum Request: Sendable, Hashable {
         case status(URL)
@@ -477,4 +486,11 @@ extension FakeServer {
             hasCover: false
         )
     }
+}
+
+extension SignInCredentials {
+    /// What signing in as ``FakeServer/Account/listener`` saves.
+    public static let listener = SignInCredentials(
+        username: FakeServer.Account.listener.username, password: FakeServer.Account.listener.password,
+        userID: FakeServer.Account.listener.id)
 }
