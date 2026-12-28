@@ -404,6 +404,26 @@ struct WantToListenSyncTests {
         #expect(fixture.listRequestLog.isEmpty)
     }
 
+    @Test("A sync whose progress fetch fails still sends the changes, and takes nothing else from the list")
+    func sendsWithoutProgress() async throws {
+        let fixture = try await SignedInFixture(books: ["a", "b"].map { FakeServer.book($0, id: $0) })
+        fixture.haveList([])
+        let sync = fixture.librarySync()
+        #expect(await sync.sync(.launch) == .synced)
+        try fixture.want("a")
+        fixture.server.playlists[0].bookIDs = ["b"]  // added in another client
+        fixture.server.beforeHandling { request throws(ServerAPIError) in
+            if case .progress = request { throw .unexpectedStatus(500) }
+        }
+        await fixture.clock.advance(by: .seconds(16 * 60))
+
+        #expect(await sync.sync(.foreground) == .synced)
+
+        #expect(fixture.serverList == ["b", "a"])
+        #expect(try fixture.unsentList.isEmpty)
+        #expect(try fixture.database.wantToListenBookIDs() == ["a"])
+    }
+
     @Test("Coming back to the foreground soon after a sync sends changes, without fetching the list")
     func foreground() async throws {
         let fixture = try await SignedInFixture(books: [FakeServer.book("a", id: "a")])
