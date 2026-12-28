@@ -24,7 +24,7 @@
         static let modeKey = "LOGOS_TEST_LAUNCH"
         static let resetKey = "LOGOS_TEST_LAUNCH_RESET"
         /// Bump when the seeded data changes shape, so old seeds are made again.
-        static let seedVersion = 3
+        static let seedVersion = 4
 
         static func launchEnvironment(
             _ variables: [String: String] = ProcessInfo.processInfo.environment

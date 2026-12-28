@@ -72,6 +72,16 @@ struct FixtureLibraryTests {
         }
     }
 
+    @Test("Descriptions are as long as real ones, several paragraphs, and some Books have none")
+    func descriptions() {
+        let descriptions = library.books.compactMap(\.book.description)
+        #expect(descriptions.count > 1500 && descriptions.count < 2100)
+        for description in descriptions {
+            #expect(description.count > 600)
+            #expect(description.components(separatedBy: "<p>").count == 4)
+        }
+    }
+
     @Test("Want to Listen has 50 Books that were never started, spread over the Library")
     func wantToListen() {
         let ids = library.wantToListenBookIDs

@@ -49,8 +49,7 @@ public final class BookDetailModel {
 
     public var seriesLinks: [SeriesLink] {
         (detail?.series ?? []).map { series in
-            let label = series.sequence.map { "\(series.name) #\($0)" } ?? series.name
-            return SeriesLink(seriesID: series.seriesID, name: series.name, label: label)
+            SeriesLink(seriesID: series.seriesID, name: series.name, label: series.label)
         }
     }
 
@@ -111,7 +110,7 @@ public final class BookDetailModel {
     }
 
     /// "2 h 5 min", or "2 min" under an hour.
-    static func duration(_ seconds: Double) -> String {
+    nonisolated static func duration(_ seconds: Double) -> String {
         let minutes = Int((seconds / 60).rounded())
         return minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) min" : "\(minutes) min"
     }
@@ -135,6 +134,11 @@ public final class BookDetailModel {
     }
 }
 
+extension SeriesMembership {
+    /// `"Fixture Saga #1.5"`, or just the name when the Server gives no sequence.
+    nonisolated var label: String { sequence.map { "\(name) #\($0)" } ?? name }
+}
+
 extension LibraryModel {
     /// The detail of one of the Library's Books.
     public func detail(for bookID: String) -> BookDetailModel {
@@ -144,7 +148,7 @@ extension LibraryModel {
 
 /// Plain text from the Server's HTML description: paragraphs and line breaks kept, tags dropped, entities decoded.
 /// Small and synchronous, unlike `NSAttributedString`'s HTML import (WebKit, main thread).
-private func plainText(fromHTML html: String) -> String {
+nonisolated func plainText(fromHTML html: String) -> String {
     var text = html
     for (pattern, replacement) in [
         (#"(?i)<br\s*/?>"#, "\n"),
@@ -159,7 +163,7 @@ private func plainText(fromHTML html: String) -> String {
     return text.trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
-private func decodeEntities(_ text: String) -> String {
+nonisolated private func decodeEntities(_ text: String) -> String {
     guard text.contains("&") else { return text }
     let named = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{00A0}"]
     var result = ""

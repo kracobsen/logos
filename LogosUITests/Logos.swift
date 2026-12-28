@@ -33,7 +33,7 @@ enum Logos {
 }
 
 extension XCUIApplication {
-    /// Opens a tab by its title ("In Progress", "Library", "Series", "Downloaded").
+    /// Opens a tab by its title ("In Progress", "Library", "Series", "Downloaded", "Explore").
     func openTab(_ title: String) {
         let tab = tabBars.buttons[title]
         XCTAssertTrue(tab.waitForExistence(timeout: 30), "No \(title) tab")

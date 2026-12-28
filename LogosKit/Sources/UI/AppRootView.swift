@@ -10,11 +10,8 @@ public struct AppRootView: View {
     @State private var launch: LaunchModel
     @State private var signIn: SignInModel
     private let launchSignpost: LaunchSignpost?
-    @State private var covers: CoverImages?
     private let player: Player?
     private let signInService: SignIn
-    private let database: AppDatabase
-    private let coverFiles: CoverFiles?
 
     /// - Parameters:
     ///   - makeLibrarySync: builds the sync for a signed-in identity.
@@ -32,7 +29,6 @@ public struct AppRootView: View {
         player: Player? = nil,
         onSignedOut: (() -> Void)? = nil
     ) {
-        _covers = State(initialValue: covers.map { CoverImages(database: database, files: $0) })
         _launch = State(
             initialValue: LaunchModel(
                 database: database, makeLibrarySync: makeLibrarySync, makeDownloader: makeDownloader,
@@ -41,17 +37,17 @@ public struct AppRootView: View {
         self.launchSignpost = launchSignpost
         self.player = player
         signInService = signIn
-        self.database = database
-        coverFiles = covers
     }
 
     public var body: some View {
         Group {
-            if let library = launch.library, let inProgress = launch.inProgress, let series = launch.series {
+            if let library = launch.library, let inProgress = launch.inProgress, let series = launch.series,
+                let explore = launch.explore
+            {
                 RootView(
-                    library: library, inProgress: inProgress, series: series, launch: launchSignpost, covers: covers,
-                    downloads: launch.downloads, player: player, settings: launch.settings,
-                    listening: launch.listening, signInAgain: launch.signInAgain)
+                    library: library, inProgress: inProgress, series: series, explore: explore,
+                    launch: launchSignpost, covers: launch.coverImages, downloads: launch.downloads, player: player,
+                    settings: launch.settings, listening: launch.listening, signInAgain: launch.signInAgain)
             } else {
                 SignInView(model: signIn)
                     .onAppear { launchSignpost?.end() }
@@ -60,9 +56,8 @@ public struct AppRootView: View {
         .task { await launch.observe() }
         .onChange(of: launch.identity == nil) { _, signedOut in
             guard signedOut else { return }
-            // Like a fresh install: an empty sign-in form, and no covers cached from the old Library.
+            // Like a fresh install: an empty sign-in form.
             signIn = SignInModel(signIn: signInService)
-            covers = coverFiles.map { CoverImages(database: database, files: $0) }
         }
     }
 }

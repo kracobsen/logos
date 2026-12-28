@@ -147,6 +147,7 @@ extension AppDatabase {
 
     private static func queueWantToListenChange(_ db: Database, bookID: String, isAdded: Bool, at date: Date) throws {
         try deleteWantToListenChange(db, bookID: bookID)
+        if isAdded { try deleteNotNow(db, bookID: bookID) }
         try db.execute(
             sql: "INSERT INTO wantToListenChange (bookID, isAdded, changedAt) VALUES (?, ?, ?)",
             arguments: [bookID, isAdded, date.millisecondsSince1970])
@@ -173,7 +174,7 @@ extension AppDatabase {
     }
 
     /// Makes the Server's list the stored one, after a successful progress fetch. A Book on it that's In Progress
-    /// here is taken off, as a change to send.
+    /// here is taken off, as a change to send. The ones on it lose their Not Now answer.
     ///
     /// - Parameter sent: the changes the Server had when it answered. The ones the list shows leave the outbox,
     ///   unless they were changed again since.
@@ -183,6 +184,7 @@ extension AppDatabase {
                 db, WantToListenPlaylist(id: playlist.id, etag: playlist.etag), bookIDs: playlist.bookIDs)
             try Self.deleteWantToListenChanges(db, sent.filter { $0.isShown(by: playlist) })
             for bookID in try Self.fetchWantToListenBookIDs(db) {
+                try Self.deleteNotNow(db, bookID: bookID)
                 guard let progress = try Self.fetchProgress(db, bookID: bookID), progress.isInProgress else { continue }
                 try Self.queueWantToListenChange(db, bookID: bookID, isAdded: false, at: progress.lastChanged)
             }

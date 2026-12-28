@@ -84,6 +84,7 @@ struct BookDataStoreTests {
         #expect(detail.title == "A")
         #expect(detail.authorName == "Ada Fixture")
         #expect(detail.description == "<p>About A</p>")
+        #expect(detail.genres == ["Fiction"])
         #expect(detail.duration == 3600.5)
         #expect(detail.size == 1_000_000)
         #expect(detail.chapters.chapters == chapters)

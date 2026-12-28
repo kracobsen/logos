@@ -13,6 +13,7 @@ public struct BookDetail: Sendable, Hashable, Identifiable {
     /// HTML, as the Server stores it.
     public let description: String?
     public let publishedYear: String?
+    public let genres: [String]
     /// In seconds.
     public let duration: Double
     /// The audio's size in bytes.
@@ -34,6 +35,7 @@ public struct BookDetail: Sendable, Hashable, Identifiable {
         narratorName: String,
         description: String?,
         publishedYear: String?,
+        genres: [String],
         duration: Double,
         size: Int64,
         hasCover: Bool,
@@ -50,6 +52,7 @@ public struct BookDetail: Sendable, Hashable, Identifiable {
         self.narratorName = narratorName
         self.description = description
         self.publishedYear = publishedYear
+        self.genres = genres
         self.duration = duration
         self.size = size
         self.hasCover = hasCover

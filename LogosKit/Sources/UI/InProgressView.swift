@@ -49,7 +49,11 @@ struct InProgressView: View {
                 ContentUnavailableView(
                     "Nothing in progress",
                     systemImage: "play.circle",
-                    description: Text("Books you've started show up here, most recently listened first.")
+                    description: Text(
+                        """
+                        Books you've started show up here, most recently listened first. \
+                        So do the Books you pick in Explore.
+                        """)
                 )
             }
         }
