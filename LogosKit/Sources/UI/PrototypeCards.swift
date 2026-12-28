@@ -5,7 +5,7 @@
 //
 // Three variants inside the real tab shell, switchable from the black pill (‹ / ›), or `scripts/prototype.sh A|B|C`:
 //
-// A · Card stack:   opens full screen from a button in the Library tab. Swipe right / left / up, or three buttons in
+// A · Card stack:   opens full screen from a button in the Library tab. Swipe left / right / up, or three buttons in
 //                   the same places. Tap turns the card over. An Undo button takes back answers one by one.
 // B · Explore feed: a tab of its own. One Book per page with its description to read. Scrolling on *is* Not Now;
 //                   the other two are buttons. Scrolling back is the undo.

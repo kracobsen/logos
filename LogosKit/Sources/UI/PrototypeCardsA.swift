@@ -132,13 +132,13 @@ struct PrototypeStackScreen: View {
 
     // MARK: Swiping
 
-    /// The answer the drag leans towards, and how far (1: letting go gives it). Right: Want to Listen, left: Not Now,
+    /// The answer the drag leans towards, and how far (1: letting go gives it). Left: Want to Listen, right: Not Now,
     /// up: Already Listened, down: nothing.
     private var leaning: (answer: Answer, amount: Double)? {
         let answer: Answer
         let distance: CGFloat
         if abs(drag.width) >= abs(drag.height) {
-            (answer, distance) = (drag.width > 0 ? .wantToListen : .notNow, abs(drag.width))
+            (answer, distance) = (drag.width > 0 ? .notNow : .wantToListen, abs(drag.width))
         } else if drag.height < 0 {
             (answer, distance) = (.alreadyListened, -drag.height)
         } else {
@@ -159,8 +159,8 @@ struct PrototypeStackScreen: View {
 
     private func exit(_ answer: Answer) -> CGSize {
         switch answer {
-        case .wantToListen: CGSize(width: 600, height: 0)
-        case .notNow: CGSize(width: -600, height: 0)
+        case .wantToListen: CGSize(width: -600, height: 0)
+        case .notNow: CGSize(width: 600, height: 0)
         case .alreadyListened: CGSize(width: 0, height: -1000)
         }
     }
@@ -205,10 +205,10 @@ struct PrototypeStackScreen: View {
 
     private var buttons: some View {
         HStack(alignment: .top, spacing: 28) {
-            button(.notNow, "Not Now")
+            button(.wantToListen, "Want to Listen")
             button(.alreadyListened, "Listened")
                 .offset(y: -10)
-            button(.wantToListen, "Want to Listen")
+            button(.notNow, "Not Now")
         }
         .disabled(top == nil)
         .padding(.top, 10)
