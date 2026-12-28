@@ -197,6 +197,25 @@ struct ExploreModelTests {
         #expect(model.top?.id != top)
     }
 
+    @Test(
+        "An answer given while a sync is writing the Book's new position changes nothing",
+        arguments: ExploreAnswer.allCases)
+    func answerDuringWrite(answer: ExploreAnswer) async throws {
+        try store([book("a"), book("b")])
+        let model = await prepared()
+        let top = try #require(model.top?.id)
+        let playing = BookProgress(bookID: top, position: 700, lastChanged: clock.now + 60, isFinished: false)
+
+        let counted = try await database.whileWriting(playing) { model.give(answer, to: top) }
+
+        #expect(!counted)
+        #expect(try database.progress(ofBook: top) == playing)
+        #expect(try database.exploreBook(top)?.isNotNow == false)
+        #expect(try database.unsentWantToListenChanges().isEmpty)
+        #expect(model.undoTitle == nil)
+        #expect(model.top?.id != top)
+    }
+
     @Test("An answer counts only for the card on top: a second swipe on the same card doesn't land on the next one")
     func onlyTheTopCard() async throws {
         try store([book("a"), book("b"), book("c")])
@@ -458,6 +477,24 @@ struct ExploreModelTests {
         #expect(try database.progress(ofBook: ids[1]) == playing)
     }
 
+    @Test(
+        "Undo while a sync is writing the Book's new position leaves the Book alone",
+        arguments: ExploreAnswer.allCases)
+    func undoDuringWrite(answer: ExploreAnswer) async throws {
+        try store([book("a")])
+        let model = await prepared()
+        #expect(model.give(answer, to: "a"))
+        let playing = BookProgress(bookID: "a", position: 700, lastChanged: clock.now + 60, isFinished: false)
+
+        let undone = try await database.whileWriting(playing) { model.undo() }
+
+        #expect(undone == nil)
+        #expect(try database.progress(ofBook: "a") == playing)
+        #expect(try database.exploreBook("a")?.isNotNow == (answer == .notNow))
+        #expect(model.undoTitle == nil)
+        #expect(model.content == .noBooksLeft)
+    }
+
     @Test("While Explore is on screen, an answer drops out of Undo as soon as its Book changes")
     func undoFollows() async throws {
         try store([book("a"), book("b"), book("c")])
@@ -544,6 +581,29 @@ struct ExploreModelTests {
     }
 }
 
+extension AppDatabase {
+    /// Runs `action` while someone else, a sync say, is in the middle of writing `progress`: what `action` reads is from
+    /// before that, and what it writes comes after it.
+    @MainActor
+    func whileWriting<T>(_ progress: BookProgress, _ action: () -> T) async throws -> T {
+        let (started, start) = AsyncStream.makeStream(of: Void.self)
+        let acting = DispatchSemaphore(value: 0)
+        let writing = Task.detached {
+            try saveProgress(progress, listening: false) { _ in
+                start.finish()
+                acting.wait()
+                Thread.sleep(forTimeInterval: 0.05)  // time for `action` to read
+                return true
+            }
+        }
+        for await _ in started {}
+        acting.signal()
+        let result = action()
+        #expect(try await writing.value)
+        return result
+    }
+}
+
 extension DownloadsModelTests {
     /// The Book loaded in the player, paused at its start, on the top card in Explore.
     func exploreWithLoadedBook(_ audio: FakeAudioPlayer) async throws -> (ExploreModel, Player) {
@@ -587,5 +647,32 @@ extension DownloadsModelTests {
 
         #expect(player.position == 12)
         #expect(try database.progress(ofBook: "first")?.position == 12)
+    }
+
+    @Test("Undo while a sync is writing the position of the Book loaded in the player leaves both alone")
+    func loadedDuringWrite() async throws {
+        let (explore, player) = try await exploreWithLoadedBook(FakeAudioPlayer())
+        explore.give(.alreadyListened, to: "first")
+        let elsewhere = BookProgress(bookID: "first", position: 700, lastChanged: clock.now + 60, isFinished: false)
+
+        let undone = try await database.whileWriting(elsewhere) { explore.undo() }
+
+        #expect(undone == nil)
+        #expect(try database.progress(ofBook: "first") == elsewhere)
+        // Nothing moved in the player either: it hears about the new position itself (`observePickUps()`).
+        #expect(player.isFinished)
+    }
+
+    @Test("An answer while a sync is writing the position of the Book loaded in the player changes nothing")
+    func loadedAnswerDuringWrite() async throws {
+        let (explore, player) = try await exploreWithLoadedBook(FakeAudioPlayer())
+        let elsewhere = BookProgress(bookID: "first", position: 700, lastChanged: clock.now + 60, isFinished: false)
+
+        let counted = try await database.whileWriting(elsewhere) { explore.give(.alreadyListened, to: "first") }
+
+        #expect(!counted)
+        #expect(try database.progress(ofBook: "first") == elsewhere)
+        #expect(!player.isFinished)
+        #expect(player.position == 0)
     }
 }

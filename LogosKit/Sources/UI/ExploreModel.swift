@@ -181,29 +181,35 @@ public final class ExploreModel {
 
     /// Writes the answer, unless the Book has one already. Returns what was written.
     private func write(_ answer: ExploreAnswer, to bookID: String) -> GivenAnswer? {
+        let isUnanswered: ExploreBook.Check = { $0?.isUnanswered == true }
         do {
-            guard try database.exploreBook(bookID)?.isUnanswered == true else { return nil }
             switch answer {
-            case .wantToListen: try database.setWantToListen(true, forBook: bookID, at: clock.now)
-            case .alreadyListened: try setFinished(true, bookID: bookID)
-            case .notNow: try database.setNotNow(true, forBook: bookID)
+            case .wantToListen:
+                guard try database.setWantToListen(true, forBook: bookID, at: clock.now, if: isUnanswered) else {
+                    return nil
+                }
+            case .alreadyListened:
+                guard let progress = try setFinished(true, bookID: bookID, if: isUnanswered) else { return nil }
+                return GivenAnswer(answer, bookID: bookID, progress: progress)
+            case .notNow:
+                guard try database.setNotNow(true, forBook: bookID, if: isUnanswered) else { return nil }
             }
-            let book = try database.exploreBook(bookID)
-            let given = GivenAnswer(
-                answer, bookID: bookID, progress: answer == .alreadyListened ? book?.progress : nil)
-            return given.holds(for: book) ? given : nil
+            return GivenAnswer(answer, bookID: bookID)
         } catch {
             log.error("Couldn't answer a card: \(String(describing: error), privacy: .public)")
             return nil
         }
     }
 
-    /// Through the player, as in Book detail: it may have the Book loaded.
-    private func setFinished(_ finished: Bool, bookID: String) throws {
+    /// Through the player, as in Book detail: it may have the Book loaded. Returns the Book's new progress, or `nil` if
+    /// `check` didn't hold.
+    private func setFinished(
+        _ finished: Bool, bookID: String, if check: @escaping ExploreBook.Check
+    ) throws -> BookProgress? {
         if let player {
-            player.setFinished(finished, bookID: bookID)
+            player.setFinished(finished, bookID: bookID, if: check)
         } else {
-            try database.setFinished(finished, ofBook: bookID, at: clock.now)
+            try database.setFinished(finished, ofBook: bookID, at: clock.now, if: check)
         }
     }
 
@@ -240,20 +246,24 @@ public final class ExploreModel {
     public func undo() -> GivenAnswer? {
         defer { deckChanged() }
         while let last = deck.answers.last {
+            // The deck can be behind, so the Store looks again: a Book that's being played by now keeps its position.
+            let holds: ExploreBook.Check = { last.holds(for: $0) }
+            let isUndone: Bool
             do {
-                // The deck can be behind, so look again: a Book that's being played by now keeps its position.
-                guard last.holds(for: try database.exploreBook(last.bookID)) else {
-                    deck.dropLastAnswer()
-                    continue
-                }
-                switch last.answer {
-                case .wantToListen: try database.setWantToListen(false, forBook: last.bookID, at: clock.now)
-                case .alreadyListened: try setFinished(false, bookID: last.bookID)
-                case .notNow: try database.setNotNow(false, forBook: last.bookID)
-                }
+                isUndone =
+                    switch last.answer {
+                    case .wantToListen:
+                        try database.setWantToListen(false, forBook: last.bookID, at: clock.now, if: holds)
+                    case .alreadyListened: try setFinished(false, bookID: last.bookID, if: holds) != nil
+                    case .notNow: try database.setNotNow(false, forBook: last.bookID, if: holds)
+                    }
             } catch {
                 log.error("Couldn't undo an answer: \(String(describing: error), privacy: .public)")
                 return nil
+            }
+            guard isUndone else {
+                deck.dropLastAnswer()
+                continue
             }
             deck.undoLastAnswer()
             return last

@@ -44,6 +44,11 @@ public struct ExploreBook: Sendable, Hashable, Identifiable {
 
     /// The Book itself is open for an answer. An answer to a Book that isn't (any more) changes nothing.
     public var isUnanswered: Bool { !isStarted && !isOnWantToListen && !isNotNow && !isNotOnServer }
+
+    /// What has to be true of a Book for a change to it to be made; it gets `nil` when the Library doesn't have the
+    /// Book. The Store checks it in the transaction that writes the change, so nothing a sync writes can come between
+    /// the two.
+    public typealias Check = (ExploreBook?) -> Bool
 }
 
 /// Which Books Explore offers, worked out from the whole Library in one go.

@@ -117,17 +117,25 @@ extension AppDatabase {
 
     /// Puts the Book on the list or takes it off, as of `date`. The change waits in the outbox to be sent, replacing
     /// an earlier one for the Book. Does nothing if the list already is that way, or for adding a Book that's
-    /// In Progress or Not on Server: those can't be on it.
-    public func setWantToListen(_ wants: Bool, forBook bookID: String, at date: Date) throws {
+    /// In Progress or Not on Server: those can't be on it. Returns whether that changed anything.
+    ///
+    /// - Parameter check: what has to be true of the Book for it.
+    @discardableResult
+    public func setWantToListen(
+        _ wants: Bool, forBook bookID: String, at date: Date, if check: ExploreBook.Check? = nil
+    ) throws -> Bool {
         try pool.write { db in
-            guard try Self.isOnWantToListen(db, bookID: bookID) != wants else { return }
+            guard try Self.passes(check, db, bookID: bookID),
+                try Self.isOnWantToListen(db, bookID: bookID) != wants
+            else { return false }
             if wants {
                 guard try Self.fetchProgress(db, bookID: bookID)?.isInProgress != true,
                     try Bool.fetchOne(db, sql: "SELECT notOnServer FROM book WHERE id = ?", arguments: [bookID])
                         != true
-                else { return }
+                else { return false }
             }
             try Self.queueWantToListenChange(db, bookID: bookID, isAdded: wants, at: date)
+            return true
         }
     }
 
