@@ -57,8 +57,9 @@ public struct SystemBackgroundTasks: BackgroundTasks {
 /// with a short background task), on returning to the foreground, and when the network comes back.
 ///
 /// It runs Want to Listen's triggers too: a minute after a change, on going to the background and when the network
-/// comes back. (On launch and on returning to the foreground, `LibrarySync` sends them.) The list goes beside the
-/// outbox, never before it, so a problem with the list doesn't hold up listening.
+/// comes back. (On launch and on returning to the foreground, `LibrarySync` sends them.) Want to Listen changes are
+/// sent alongside listening sessions and Finished changes, never before them, so a problem with the list doesn't hold
+/// those up.
 ///
 /// Sends are fire-and-forget: playback never waits for them, and failures wait for the next trigger.
 public final class ListeningReporter {
