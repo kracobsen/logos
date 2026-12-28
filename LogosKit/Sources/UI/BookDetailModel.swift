@@ -115,6 +115,14 @@ public final class BookDetailModel {
         return minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) min" : "\(minutes) min"
     }
 
+    /// ``duration(_:)`` in words, for VoiceOver: "2 hours, 5 minutes".
+    nonisolated static func spokenDuration(_ seconds: Double) -> String {
+        let minutes = Int((seconds / 60).rounded())
+        // In English whatever the phone's language is, like the rest of the app.
+        return Duration.seconds(minutes * 60).formatted(
+            .units(allowed: [.hours, .minutes], width: .wide).locale(Locale(identifier: "en_US")))
+    }
+
     /// A Chapter's length with the wall-clock time playing it takes at `speed` in parentheses: "10:00 (6:40)" at
     /// 1.5×, or "10:00" alone where the speed doesn't change it.
     static func chapterLength(_ seconds: Double, speed: Double) -> String {

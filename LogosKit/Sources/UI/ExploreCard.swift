@@ -20,6 +20,10 @@ nonisolated public struct ExploreCard: Sendable, Hashable, Identifiable {
     /// The description without its line breaks, for the front's one line.
     public let descriptionLine: String
 
+    /// What VoiceOver reads for the front: title, author, Series and duration in words. Not the description, so that
+    /// going through cards stays quick; it's an item of its own on the back.
+    public let spoken: String
+
     /// The size its cover is decoded at: every pixel of the file, whatever room the card has for it.
     public static let coverPixelSize = 900
 
@@ -34,6 +38,8 @@ nonisolated public struct ExploreCard: Sendable, Hashable, Identifiable {
         genres = book.genres.joined(separator: ", ")
         description = book.description.map(plainText(fromHTML:)) ?? ""
         descriptionLine = description.split(whereSeparator: \.isNewline).joined(separator: " ")
+        spoken = [title, author, series, book.duration > 0 ? BookDetailModel.spokenDuration(book.duration) : ""]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     /// The cards of these Books, without the ones the Library doesn't have.

@@ -87,6 +87,33 @@ struct ExploreModelTests {
         #expect(card.description == "Sand & spice.\n\nWorms.")
     }
 
+    @Test("A card reads title, author, Series and duration in words, and leaves out the description")
+    func spokenCard() async throws {
+        try store([book("dune", saga: "1.5", duration: 7 * 3600 + 5 * 60, description: "Sand and spice.")])
+
+        let card = try #require(await prepared().top)
+
+        #expect(card.spoken == "Dune, Ada Fixture, Saga #1.5, 7 hours, 5 minutes")
+    }
+
+    @Test(
+        "The duration that's read is the one that's shown, and what a Book doesn't have is left out",
+        arguments: [
+            (3600, "1 h 0 min", "Dune, Ada Fixture, 1 hour"),
+            (3661, "1 h 1 min", "Dune, Ada Fixture, 1 hour, 1 minute"),
+            (2 * 3600 - 20, "2 h 0 min", "Dune, Ada Fixture, 2 hours"),
+            (45 * 60, "45 min", "Dune, Ada Fixture, 45 minutes"),
+            (0, "", "Dune, Ada Fixture"),
+        ] as [(Double, String, String)])
+    func spokenDuration(seconds: Double, shown: String, spoken: String) async throws {
+        try store([book("dune", duration: seconds)])
+
+        let card = try #require(await prepared().top)
+
+        #expect(card.duration == shown)
+        #expect(card.spoken == spoken)
+    }
+
     @Test("Before it's prepared there are no cards, and nothing is said about the Library either")
     func preparing() async throws {
         try store([book("a")])
