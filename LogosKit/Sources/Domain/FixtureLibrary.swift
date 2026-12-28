@@ -144,7 +144,7 @@ public struct FixtureLibrary: Sendable, Hashable {
             authorNameLF: "\(lastName), \(first)",
             narratorName: "\(generator.pick(firstNames)) \(generator.pick(lastNames))",
             seriesName: series.map { series in series.sequence.map { "\(series.name) #\($0)" } ?? series.name } ?? "",
-            description: generator.chance(0.6) ? "<p>\(title): a made-up Book for measuring Logos.</p>" : nil,
+            description: generator.chance(0.6) ? description(of: title) : nil,
             publishedYear: "\(1950 + generator.int(below: 76))",
             genres: [generator.pick(genres)],
             addedAt: Date(timeIntervalSince1970: 1_600_000_000 + Double(generator.int(below: 170_000_000))),
@@ -153,6 +153,20 @@ public struct FixtureLibrary: Sendable, Hashable {
             size: tracks.reduce(0) { $0 + $1.size },
             hasCover: isDownloaded || generator.chance(0.9))
         return BookData(book: listed, chapters: chapters, tracks: tracks, series: series.map { [$0] } ?? [])
+    }
+
+    /// As long as a real one, so that the back of its card in Explore scrolls.
+    private static func description(of title: String) -> String {
+        """
+        <p>\(title): a made-up Book for measuring Logos. Nobody wrote it and nobody reads it aloud, but it takes up \
+        as much room as one that somebody did, and that is all it was ever asked to do.</p>\
+        <p>It starts in a harbour town where every clock shows a different time. The keeper of the lighthouse has \
+        gone missing, the ferry is late, and a stranger with an empty suitcase asks for a room with a view of the \
+        sea. By the morning all three have something to do with each other.</p>\
+        <p>What follows is long enough to need a second evening, a pot of tea and a good chair. There are letters \
+        that arrive before they are sent, a map with one street too many, and an ending that the generator has \
+        promised to come up with later.</p>
+        """
     }
 
     private static let seriesWords = ["Saga", "Chronicles", "Cycle", "Trilogy", "Quartet", "Mysteries", "Tales"]
