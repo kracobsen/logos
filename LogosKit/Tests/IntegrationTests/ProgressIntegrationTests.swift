@@ -45,7 +45,7 @@ struct ProgressIntegrationTests {
                     bookID: book.id, position: 45, lastChanged: Date(millisecondsSince1970: lastUpdate),
                     isFinished: false))
         // Other suites leave progress on the shared Server, so only this Book is checked.
-        #expect(try database.inProgressRows().map(\.id).contains(book.id))
+        #expect(try database.inProgressLists().inProgress.map(\.id).contains(book.id))
 
         // Listening here afterwards is newer, so the next fetch keeps it.
         let local = BookProgress(

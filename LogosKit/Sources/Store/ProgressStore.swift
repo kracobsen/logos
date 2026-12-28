@@ -106,16 +106,12 @@ extension AppDatabase {
         return AppliedProgress(changedBookIDs: Set(adopted.keys))
     }
 
-    /// The In Progress Books in the Library (started, not Finished), most recently changed first.
-    public func inProgressRows() throws -> [InProgressRow] {
-        try pool.read(Self.fetchInProgressRows)
-    }
-
     static func fetchProgress(_ db: Database, bookID: String) throws -> BookProgress? {
         try ProgressRecord.fetchOne(db, key: bookID)?.progress
     }
 
-    @Sendable static func fetchInProgressRows(_ db: Database) throws -> [InProgressRow] {
+    /// The In Progress Books in the Library (started, not Finished), most recently changed first.
+    static func fetchInProgressRows(_ db: Database) throws -> [InProgressRow] {
         try Row.fetchAll(
             db,
             sql: """
