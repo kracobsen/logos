@@ -26,6 +26,8 @@ public final class ExploreModel {
     private var loaded: [String: ExploreCard] = [:]
     /// How many ``follow()`` calls are running: a new one can start before the last one has ended.
     @ObservationIgnored private var following = 0
+    /// The Library has been read since the listener opened Explore.
+    private var isUpToDate = false
     /// Counts what the listener did to the deck, to tell which offers were read before it.
     @ObservationIgnored private var changes = 0
     @ObservationIgnored private var generator = SystemRandomNumberGenerator()
@@ -48,7 +50,9 @@ public final class ExploreModel {
     public var content: Content {
         guard let offer = deck.offer else { return .preparing }
         if deck.top != nil { return top == nil ? .preparing : .cards }
-        return offer.isLibraryEmpty ? .noBooksYet : .noBooksLeft
+        guard offer.isLibraryEmpty else { return .noBooksLeft }
+        // The first sync may have filled the Library since: that has to be read before saying there's nothing in it.
+        return isUpToDate ? .noBooksYet : .preparing
     }
 
     /// The card on top, or `nil` when there is none (or its details are still being read).
@@ -66,6 +70,8 @@ public final class ExploreModel {
     }
 
     private static let visibleCards = 3
+    /// One more than can be seen: it shows up in the stack as soon as the top card is answered.
+    private static let readyCards = visibleCards + 1
 
     // MARK: Getting ready
 
@@ -93,14 +99,18 @@ public final class ExploreModel {
         var isOpening = true
         while !Task.isCancelled {
             let started = changes
+            let followed = Set(upcoming(Self.readyCards))
             do {
-                for try await offer in database.exploreOfferUpdates() {
+                for try await offer in database.exploreOfferUpdates(withDetailsOf: followed) {
                     // It may have been read before the listener's latest answer was written: start over, so that an
                     // answered card never comes back, and Undo never forgets an answer the offer doesn't know about.
                     guard changes == started else { break }
                     deck.update(with: offer, keepsTop: !isOpening, using: &generator)
                     isOpening = false
+                    isUpToDate = true
                     await getReady(rereading: true)
+                    // Other cards came up: follow the details of those.
+                    guard followed.isSuperset(of: upcoming(Self.readyCards)) else { break }
                 }
             } catch {
                 log.error("Stopped following what to offer: \(String(describing: error), privacy: .public)")
@@ -108,6 +118,7 @@ public final class ExploreModel {
             }
         }
         following -= 1
+        if following == 0 { isUpToDate = false }
         await getReady()
     }
 
@@ -131,8 +142,7 @@ public final class ExploreModel {
     ///
     /// - Parameter rereading: also the details read before: the Library may have changed.
     private func getReady(rereading: Bool = false) async {
-        // One more than can be seen: it shows up in the stack as soon as the top card is answered.
-        let bookIDs = upcoming(Self.visibleCards + 1).filter { rereading || loaded[$0] == nil }
+        let bookIDs = upcoming(Self.readyCards).filter { rereading || loaded[$0] == nil }
         if !bookIDs.isEmpty {
             do {
                 for card in try await ExploreCard.read(bookIDs, from: database) where loaded[card.id] != card {
@@ -169,7 +179,13 @@ public final class ExploreModel {
     @discardableResult
     public func give(_ answer: ExploreAnswer, to bookID: String) -> Bool {
         guard deck.top == bookID else { return false }
-        guard let given = write(answer, to: bookID) else {
+        var written: GivenAnswer?
+        do {
+            written = try set(answer, to: true, bookID: bookID) { $0?.isUnanswered == true }
+        } catch {
+            log.error("Couldn't answer a card: \(String(describing: error), privacy: .public)")
+        }
+        guard let given = written else {
             deck.moveOn()
             deckChanged()
             return false
@@ -179,32 +195,27 @@ public final class ExploreModel {
         return true
     }
 
-    /// Writes the answer, unless the Book has one already. Returns what was written.
-    private func write(_ answer: ExploreAnswer, to bookID: String) -> GivenAnswer? {
-        do {
-            guard try database.exploreBook(bookID)?.isUnanswered == true else { return nil }
-            switch answer {
-            case .wantToListen: try database.setWantToListen(true, forBook: bookID, at: clock.now)
-            case .alreadyListened: try setFinished(true, bookID: bookID)
-            case .notNow: try database.setNotNow(true, forBook: bookID)
-            }
-            let book = try database.exploreBook(bookID)
-            let given = GivenAnswer(
-                answer, bookID: bookID, progress: answer == .alreadyListened ? book?.progress : nil)
-            return given.holds(for: book) ? given : nil
-        } catch {
-            log.error("Couldn't answer a card: \(String(describing: error), privacy: .public)")
-            return nil
+    /// Writes the answer, or takes it back, if `check` holds for the Book. Returns the answer with what was written, or
+    /// `nil` if nothing was.
+    private func set(
+        _ answer: ExploreAnswer, to isGiven: Bool, bookID: String, if check: @escaping ExploreBook.Check
+    ) throws -> GivenAnswer? {
+        switch answer {
+        case .wantToListen:
+            guard try database.setWantToListen(isGiven, forBook: bookID, at: clock.now, if: check) else { return nil }
+        case .alreadyListened:
+            // Through the player, as in Book detail: it may have the Book loaded.
+            let progress =
+                if let player {
+                    player.setFinished(isGiven, bookID: bookID, if: check)
+                } else {
+                    try database.setFinished(isGiven, ofBook: bookID, at: clock.now, if: check)
+                }
+            return progress.map { GivenAnswer(answer, bookID: bookID, progress: $0) }
+        case .notNow:
+            guard try database.setNotNow(isGiven, forBook: bookID, if: check) else { return nil }
         }
-    }
-
-    /// Through the player, as in Book detail: it may have the Book loaded.
-    private func setFinished(_ finished: Bool, bookID: String) throws {
-        if let player {
-            player.setFinished(finished, bookID: bookID)
-        } else {
-            try database.setFinished(finished, ofBook: bookID, at: clock.now)
-        }
+        return GivenAnswer(answer, bookID: bookID)
     }
 
     // MARK: Reset
@@ -241,15 +252,10 @@ public final class ExploreModel {
         defer { deckChanged() }
         while let last = deck.answers.last {
             do {
-                // The deck can be behind, so look again: a Book that's being played by now keeps its position.
-                guard last.holds(for: try database.exploreBook(last.bookID)) else {
+                // The deck can be behind, so the Store looks again: a Book that's being played by now keeps its position.
+                guard try set(last.answer, to: false, bookID: last.bookID, if: { last.holds(for: $0) }) != nil else {
                     deck.dropLastAnswer()
                     continue
-                }
-                switch last.answer {
-                case .wantToListen: try database.setWantToListen(false, forBook: last.bookID, at: clock.now)
-                case .alreadyListened: try setFinished(false, bookID: last.bookID)
-                case .notNow: try database.setNotNow(false, forBook: last.bookID)
                 }
             } catch {
                 log.error("Couldn't undo an answer: \(String(describing: error), privacy: .public)")

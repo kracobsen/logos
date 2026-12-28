@@ -242,9 +242,9 @@ struct WantToListenSyncTests {
         let list = fixture.wantToListenSync()
         #expect(await list.sync() == .synced)
         try fixture.want("a")
-        let database = fixture.database
+        let (database, now) = (fixture.database, fixture.roundedNow)
         fixture.server.beforeHandling { request throws(ServerAPIError) in
-            if case .addToPlaylist = request { try? database.setWantToListen(false, forBook: "a", at: Date()) }
+            if case .addToPlaylist = request { _ = try? database.setWantToListen(false, forBook: "a", at: now) }
         }
 
         #expect(await list.send() == .synced)
@@ -404,6 +404,26 @@ struct WantToListenSyncTests {
         #expect(fixture.listRequestLog.isEmpty)
     }
 
+    @Test("A sync whose progress fetch fails still sends the changes, and takes nothing else from the list")
+    func sendsWithoutProgress() async throws {
+        let fixture = try await SignedInFixture(books: ["a", "b"].map { FakeServer.book($0, id: $0) })
+        fixture.haveList([])
+        let sync = fixture.librarySync()
+        #expect(await sync.sync(.launch) == .synced)
+        try fixture.want("a")
+        fixture.server.playlists[0].bookIDs = ["b"]  // added in another client
+        fixture.server.beforeHandling { request throws(ServerAPIError) in
+            if case .progress = request { throw .unexpectedStatus(500) }
+        }
+        await fixture.clock.advance(by: .seconds(16 * 60))
+
+        #expect(await sync.sync(.foreground) == .synced)
+
+        #expect(fixture.serverList == ["b", "a"])
+        #expect(try fixture.unsentList.isEmpty)
+        #expect(try fixture.database.wantToListenBookIDs() == ["a"])
+    }
+
     @Test("Coming back to the foreground soon after a sync sends changes, without fetching the list")
     func foreground() async throws {
         let fixture = try await SignedInFixture(books: [FakeServer.book("a", id: "a")])
@@ -484,11 +504,17 @@ struct WantToListenSyncTests {
         private let times = Mutex<[Date]>([])
         var all: [Date] { times.withLock { $0 } }
 
-        init(_ fixture: SignedInFixture) {
+        /// - Parameter duringFirst: runs while the first change is under way.
+        init(_ fixture: SignedInFixture, duringFirst: @escaping @Sendable () throws(ServerAPIError) -> Void = {}) {
             let clock = fixture.clock
             fixture.server.beforeHandling { [weak self] request throws(ServerAPIError) in
                 switch request {
-                case .addToPlaylist, .removeFromPlaylist: self?.times.withLock { $0.append(clock.now) }
+                case .addToPlaylist, .removeFromPlaylist:
+                    let count = self?.times.withLock { times in
+                        times.append(clock.now)
+                        return times.count
+                    }
+                    if count == 1 { try duringFirst() }
                 default: break
                 }
             }
@@ -499,6 +525,11 @@ struct WantToListenSyncTests {
         for _ in 0..<1000 where try !condition() {
             try? await Task.sleep(for: .milliseconds(10))
         }
+    }
+
+    /// The change has been noticed, and the minute is running.
+    func timerStarted(_ fixture: SignedInFixture) async {
+        await eventually { fixture.clock.sleeperCount == 1 }
     }
 
     @Test("Changes are sent together, 60 seconds after the first of them, and at most once a minute")
@@ -514,6 +545,7 @@ struct WantToListenSyncTests {
         defer { running.cancel() }
 
         try fixture.want("a")
+        await timerStarted(fixture)
         await fixture.clock.advance(by: .seconds(30))
         try fixture.want("b")
         await fixture.clock.advance(by: .seconds(29))
@@ -525,11 +557,42 @@ struct WantToListenSyncTests {
 
         await fixture.clock.advance(by: .seconds(10))
         try fixture.want("c")
+        await timerStarted(fixture)
         await fixture.clock.advance(by: .seconds(59))
         #expect(times.all.count == 1)
         await fixture.clock.advance(by: .seconds(1))
         await eventually { fixture.serverList == ["a", "b", "c"] }
         #expect(times.all == [start.addingTimeInterval(60), start.addingTimeInterval(130)])
+    }
+
+    @Test("A change made while another trigger is sending waits a full minute from that send")
+    func addedDuringRefresh() async throws {
+        let fixture = try await SignedInFixture()
+        try fixture.haveBooks(["a", "b"])
+        fixture.haveList([])
+        let list = fixture.wantToListenSync()
+        #expect(await list.sync() == .synced)
+        let start = fixture.clock.now
+        let (database, refreshed) = (fixture.database, fixture.roundedNow.addingTimeInterval(50))
+        let times = SendTimes(fixture) { () throws(ServerAPIError) in
+            _ = try? database.setWantToListen(true, forBook: "b", at: refreshed)
+        }
+        let running = Task { await list.sendOnChanges() }
+        defer { running.cancel() }
+        try fixture.want("a")
+        await timerStarted(fixture)
+        await fixture.clock.advance(by: .seconds(50))
+
+        #expect(await list.sync() == .synced)
+        #expect(try fixture.unsentList == ["+b"])
+        await fixture.clock.advance(by: .seconds(10))
+        await timerStarted(fixture)
+        await fixture.clock.advance(by: .seconds(49))
+        #expect(times.all == [start.addingTimeInterval(50)])
+        await fixture.clock.advance(by: .seconds(1))
+        await eventually { fixture.serverList == ["a", "b"] }
+
+        #expect(times.all == [start.addingTimeInterval(50), start.addingTimeInterval(110)])
     }
 
     @Test("A failed send isn't tried again until the next trigger or change")
@@ -544,6 +607,7 @@ struct WantToListenSyncTests {
         defer { running.cancel() }
 
         try fixture.want("a")
+        await timerStarted(fixture)
         await fixture.clock.advance(by: .seconds(60))
         await eventually { fixture.listRequestLog.count == 2 }
         await fixture.clock.advance(by: .seconds(600))
@@ -551,6 +615,7 @@ struct WantToListenSyncTests {
 
         fixture.server.isReachable = { _ in true }
         try fixture.want("b")
+        await timerStarted(fixture)
         await fixture.clock.advance(by: .seconds(60))
         await eventually { fixture.serverList == ["a", "b"] }
         #expect(fixture.serverList == ["a", "b"])

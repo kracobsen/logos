@@ -119,6 +119,35 @@ struct ExploreStoreTests {
         #expect(try database.progress(ofBook: "finished")?.isFinished == true)
     }
 
+    // MARK: Checked changes
+
+    @Test("A change with a check on the Book is made only if the check holds, and says whether it was")
+    func checked() throws {
+        let database = try open(books: ["a", "b", "c", "d"])
+        let progress = BookProgress(bookID: "d", position: 60, lastChanged: start, isFinished: true)
+        let never: ExploreBook.Check = { _ in false }
+        #expect(try database.setFinished(true, ofBook: "a", at: start, if: never) == nil)
+        #expect(try !database.setWantToListen(true, forBook: "b", at: start, if: never))
+        #expect(try !database.setNotNow(true, forBook: "c", if: never))
+        #expect(try !database.saveProgress(progress, listening: false, if: never))
+        #expect(try offered(database) == ["a", "b", "c", "d"])
+        #expect(try database.pendingFinishedChanges().isEmpty)
+        #expect(try database.unsentWantToListenChanges().isEmpty)
+
+        // The check gets the Book as it is.
+        let unanswered: ExploreBook.Check = { $0?.isUnanswered == true }
+        let finished = try #require(try database.setFinished(true, ofBook: "a", at: start, if: unanswered))
+        #expect(try database.progress(ofBook: "a") == finished)
+        #expect(finished.isFinished)
+        #expect(try database.setWantToListen(true, forBook: "b", at: start, if: unanswered))
+        #expect(try database.setNotNow(true, forBook: "c", if: unanswered))
+        #expect(try database.saveProgress(progress, listening: false, if: unanswered))
+        #expect(try offered(database) == [])
+        #expect(try database.setFinished(false, ofBook: "a", at: start, if: unanswered) == nil)
+        #expect(try database.progress(ofBook: "a") == finished)
+        #expect(try !database.setNotNow(true, forBook: "unknown"))
+    }
+
     // MARK: What's offered
 
     @Test("Started, Finished and Want to Listen Books (unsent changes included) and ones Not on Server aren't offered")

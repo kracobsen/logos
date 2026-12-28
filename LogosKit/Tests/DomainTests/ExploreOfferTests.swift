@@ -146,6 +146,16 @@ struct ExploreOfferTests {
         #expect(offered([book("one", listed: "\(name) #1"), book("two", in: [awkward("2")])]) == [])
     }
 
+    @Test("A sequence with a comma or a # in it doesn't hide its Book", arguments: ["1, 2", "1 #2", "1, 2 #3"])
+    func awkwardSequences(sequence: String) {
+        let cycle = SeriesMembership(seriesID: "cycle", name: "Cycle", sequence: "1")
+
+        #expect(offered([book("omnibus", in: [saga(sequence)])]) == ["omnibus"])
+        #expect(offered([book("omnibus", in: [saga(sequence), cycle])]) == ["omnibus"])
+        // It still waits for the Series data it doesn't have.
+        #expect(offered([book("omnibus", in: [saga(sequence)], listed: "Saga #\(sequence), Cycle #1")]) == [])
+    }
+
     // MARK: After Already Listened
 
     @Test("After Already Listened comes the next Book in the Series, one after the other")

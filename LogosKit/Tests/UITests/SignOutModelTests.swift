@@ -198,19 +198,22 @@ struct SignOutModelTests {
     @Test("The confirmation names the Downloads count and size, and any listening that would be lost")
     func message() {
         let none = SignOutSummary(
-            downloadCount: 0, downloadBytes: 0, unsentSessionCount: 0, unsentFinishedChangeCount: 0)
+            downloadCount: 0, downloadBytes: 0, unsentSessionCount: 0, unsentFinishedChangeCount: 0,
+            unsentWantToListenChangeCount: 0)
         #expect(!SignOutModel.message(for: none).contains("Download"))
         #expect(!SignOutModel.message(for: none).contains("lost"))
 
         let some = SignOutSummary(
-            downloadCount: 3, downloadBytes: 2_000_000_000, unsentSessionCount: 2, unsentFinishedChangeCount: 1)
+            downloadCount: 3, downloadBytes: 2_000_000_000, unsentSessionCount: 2, unsentFinishedChangeCount: 1,
+            unsentWantToListenChangeCount: 0)
         let text = SignOutModel.message(for: some)
         #expect(text.contains("3 Downloads (2 GB)"))
         #expect(text.contains("2 listening sessions"))
         #expect(text.contains("1 Finished change"))
 
         let one = SignOutSummary(
-            downloadCount: 1, downloadBytes: 480_000_000, unsentSessionCount: 0, unsentFinishedChangeCount: 0)
+            downloadCount: 1, downloadBytes: 480_000_000, unsentSessionCount: 0, unsentFinishedChangeCount: 0,
+            unsentWantToListenChangeCount: 0)
         #expect(SignOutModel.message(for: one).contains("1 Download (480 MB)"))
     }
 

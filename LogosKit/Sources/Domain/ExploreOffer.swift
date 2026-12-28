@@ -44,6 +44,11 @@ public struct ExploreBook: Sendable, Hashable, Identifiable {
 
     /// The Book itself is open for an answer. An answer to a Book that isn't (any more) changes nothing.
     public var isUnanswered: Bool { !isStarted && !isOnWantToListen && !isNotNow && !isNotOnServer }
+
+    /// What has to be true of a Book for a change to it to be made; it gets `nil` when the Library doesn't have the
+    /// Book. The Store checks it in the transaction that writes the change, so nothing a sync writes can come between
+    /// the two.
+    public typealias Check = (ExploreBook?) -> Bool
 }
 
 /// Which Books Explore offers, worked out from the whole Library in one go.
@@ -74,7 +79,8 @@ public struct ExploreOffer: Sendable, Hashable {
         var heldBack: Set<String> = []
         let seriesNames = SeriesNames(known: books.flatMap(\.series).map(\.name))
         for book in books where !book.seriesName.isEmpty {
-            let missing = Set(seriesNames.names(in: book.seriesName)).subtracting(book.series.map(\.name))
+            let missing = Set(seriesNames.names(in: book.seriesName, having: book.series))
+                .subtracting(book.series.map(\.name))
             guard !missing.isEmpty else { continue }
             waiting.insert(book.id)
             heldBack.formUnion(missing)
@@ -141,20 +147,32 @@ private struct SeriesNames {
         awkward = Set(known).filter { $0.contains(", ") || $0.contains(" #") }.sorted { $0.count > $1.count }
     }
 
-    func names(in text: String) -> [String] {
+    /// - Parameter series: the Book's Series data. Where the text says the same, it's read as a whole: a sequence can
+    ///   hold a separator too (`"Saga #1, 2"`).
+    func names(in text: String, having series: [SeriesMembership]) -> [String] {
         var names: [String] = []
         var rest = Substring(text)
         while !rest.isEmpty {
-            let known = awkward.first { name in
-                guard rest.hasPrefix(name) else { return false }
-                let after = rest.dropFirst(name.count)
-                return after.isEmpty || after.hasPrefix(", ") || after.hasPrefix(" #")
+            if let one = series.first(where: { rest.starts(with: $0.label, before: [", "]) }) {
+                names.append(one.name)
+                rest = rest.dropFirst(one.label.count + 2)
+                continue
             }
+            let known = awkward.first { rest.starts(with: $0, before: [", ", " #"]) }
             let separator = rest.dropFirst(known?.count ?? 0).firstRange(of: ", ")
             let entry = rest[..<(separator?.lowerBound ?? rest.endIndex)]
             names.append(known ?? String(entry[..<(entry.ranges(of: " #").last?.lowerBound ?? entry.endIndex)]))
             rest = separator.map { rest[$0.upperBound...] } ?? ""
         }
         return names
+    }
+}
+
+extension Substring {
+    /// Whether this starts with `text`, and one of the separators or the end comes after it.
+    fileprivate func starts(with text: String, before separators: [String]) -> Bool {
+        guard hasPrefix(text) else { return false }
+        let after = dropFirst(text.count)
+        return after.isEmpty || separators.contains { after.hasPrefix($0) }
     }
 }

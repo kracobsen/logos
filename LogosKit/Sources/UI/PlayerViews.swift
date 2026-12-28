@@ -163,11 +163,11 @@ struct PlayerSheet: View {
                 }
             }
             .accessibilityLabel("Position in Chapter")
-            .accessibilityValue(BookDetailModel.clock(times.chapterElapsedAtSpeed))
+            .accessibilityValue(clockText(times.chapterElapsedAtSpeed))
             HStack {
-                Text(BookDetailModel.clock(times.chapterElapsedAtSpeed))
+                Text(clockText(times.chapterElapsedAtSpeed))
                 Spacer()
-                Text("-\(BookDetailModel.clock(times.chapterLeftAtSpeed))")
+                Text("-\(clockText(times.chapterLeftAtSpeed))")
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
@@ -236,7 +236,7 @@ struct ChaptersList: View {
                                 .fontWeight(isCurrent ? .semibold : .regular)
                                 .lineLimit(2)
                             Spacer()
-                            Text(BookDetailModel.chapterLength(chapter.duration, speed: player.speed))
+                            Text(chapterLengthText(chapter.duration, speed: player.speed))
                                 .font(.subheadline.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
@@ -291,7 +291,7 @@ struct BookChapterRow: View {
                 .fontWeight(isCurrent ? .semibold : .regular)
                 .lineLimit(2)
             Spacer()
-            Text(BookDetailModel.chapterLength(chapter.duration, speed: player?.speed ?? 1))
+            Text(chapterLengthText(chapter.duration, speed: player?.speed ?? 1))
                 .font(.subheadline.monospacedDigit())
                 .foregroundStyle(.secondary)
         }

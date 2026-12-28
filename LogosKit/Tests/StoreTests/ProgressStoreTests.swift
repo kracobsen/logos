@@ -52,7 +52,7 @@ struct ProgressStoreTests {
         try database.saveProgress(progress("Not started", at: 0, minutesAgo: 0))
         try database.saveProgress(progress("Not in the Library", at: 50, minutesAgo: 0))
 
-        let rows = try database.inProgressRows()
+        let rows = try database.inProgressLists().inProgress
 
         #expect(rows.map(\.title) == ["Newest", "Older"])
         #expect(
@@ -76,7 +76,7 @@ struct ProgressStoreTests {
 
         try database.applyLibraryList([listedBook("Listed")], syncedAt: now)
 
-        let rows = try database.inProgressRows()
+        let rows = try database.inProgressLists().inProgress
         #expect(rows.map(\.title) == ["Kept", "Listed"])
         #expect(rows.map(\.isNotOnServer) == [true, false])
     }
@@ -90,10 +90,10 @@ struct ProgressStoreTests {
 
         try database.applyLibraryList([listedBook("Stays")], syncedAt: now)
         #expect(try database.progress(ofBook: "Goes")?.position == 100)
-        #expect(try database.inProgressRows().isEmpty)
+        #expect(try database.inProgressLists().inProgress.isEmpty)
 
         try database.applyLibraryList([listedBook("Goes"), listedBook("Stays")], syncedAt: now)
-        #expect(try database.inProgressRows().map(\.id) == ["Goes"])
+        #expect(try database.inProgressLists().inProgress.map(\.id) == ["Goes"])
     }
 
     @Test("The In Progress rows follow changes")
@@ -134,7 +134,7 @@ struct ProgressStoreTests {
 
         #expect(try database.libraryRows().map(\.title) == ["Kept"])
         #expect(try database.progress(ofBook: "Kept") == nil)
-        #expect(try database.inProgressRows().isEmpty)
+        #expect(try database.inProgressLists().inProgress.isEmpty)
     }
 
     @Test("Fetched progress for Books the Library doesn't have is ignored")

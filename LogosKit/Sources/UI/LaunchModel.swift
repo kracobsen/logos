@@ -15,15 +15,7 @@ public final class LaunchModel {
     public private(set) var identity: ServerIdentity? {
         didSet {
             guard identity != oldValue else { return }
-            library = identity.map(makeLibrary)
-            inProgress = library.map(makeInProgress)
-            series = identity.map { _ in SeriesListModel(database: database) }
-            coverImages = identity.flatMap { _ in makeCoverImages() }
-            explore = library.map(makeExplore)
-            downloads = identity.map(makeDownloads)
-            settings = identity.map(makeSettings)
-            listening = library.map(makeListening)
-            makeConnectionModels()
+            makeModels()
         }
     }
     /// The Library tab's model, while signed in.
@@ -83,15 +75,7 @@ public final class LaunchModel {
         } catch {
             log.error("Couldn't read the Server identity: \(String(describing: error), privacy: .public)")
         }
-        library = identity.map(makeLibrary)
-        inProgress = library.map(makeInProgress)
-        series = identity.map { _ in SeriesListModel(database: database) }
-        coverImages = identity.flatMap { _ in makeCoverImages() }
-        explore = library.map(makeExplore)
-        downloads = identity.map(makeDownloads)
-        settings = identity.map(makeSettings)
-        listening = library.map(makeListening)
-        makeConnectionModels()
+        makeModels()
     }
 
     /// Follows the identity in the database until cancelled.
@@ -103,6 +87,20 @@ public final class LaunchModel {
         } catch {
             log.error("Stopped observing the Server identity: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    /// Builds (or drops) every model for the current identity. In this order: Explore gets the covers, and the
+    /// connection models get Downloads and Settings.
+    private func makeModels() {
+        library = identity.map(makeLibrary)
+        inProgress = library.map(makeInProgress)
+        series = identity.map { _ in SeriesListModel(database: database) }
+        coverImages = identity.flatMap { _ in makeCoverImages() }
+        explore = library.map(makeExplore)
+        downloads = identity.map(makeDownloads)
+        settings = identity.map(makeSettings)
+        listening = library.map(makeListening)
+        makeConnectionModels()
     }
 
     /// Builds (or drops) the banner, sign-in sheet and sign-out models for the current identity.

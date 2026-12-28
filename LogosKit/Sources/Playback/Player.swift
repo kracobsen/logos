@@ -361,9 +361,10 @@ public final class Player {
         reportStop(PlaybackStop(bookID: book.id, position: position, reason: reason))
     }
 
-    /// Stops playing and marks the loaded Book Finished, with the position at the end (saved), and clears the Sleep
-    /// Timer. Nothing plays next. If it was playing, the stop is reported with `reason`.
-    private func finish(because reason: PlaybackStop.Reason) {
+    /// Stops playing and marks the loaded Book Finished, with the position at the end, and clears the Sleep Timer.
+    /// Nothing plays next. Saves, unless the Store has it already. If it was playing, the stop is reported with
+    /// `reason`.
+    private func finish(because reason: PlaybackStop.Reason, saves: Bool = true) {
         guard let book, state == .paused || state == .playing else { return }
         let wasPlaying = state == .playing
         if wasPlaying { audio.pause() }
@@ -372,31 +373,46 @@ public final class Player {
         saving = nil
         cancelSleepTimer()
         isFinished = true
-        moveAndSave(to: book.duration)
+        move(to: book.duration, saves: saves)
         if wasPlaying { reportStop(PlaybackStop(bookID: book.id, position: position, reason: reason)) }
     }
 
-    /// Sets or clears Finished by hand (Book detail). Finished stops the Book if it's playing and puts it at the end;
-    /// clearing Finished moves it to 0.
-    public func setFinished(_ finished: Bool, bookID: String) {
-        guard book?.id == bookID, state == .paused || state == .playing else {
-            if let book, book.id == bookID, state == .loading {
-                // The load in flight goes on to the new position and keeps the new Finished.
-                isFinished = finished
-                position = finished ? book.duration : 0
+    /// Sets or clears Finished by hand (Book detail, Explore). Finished stops the Book if it's playing and puts it at
+    /// the end; clearing Finished moves it to 0.
+    ///
+    /// - Parameter check: what has to be true of the Book for it. If it isn't, nothing changes, here or in the Store.
+    /// - Returns: the Book's new progress, or `nil` if it couldn't be written or `check` didn't hold.
+    @discardableResult
+    public func setFinished(
+        _ finished: Bool, bookID: String, if check: ExploreBook.Check? = nil
+    ) -> BookProgress? {
+        let loaded = book.flatMap { $0.id == bookID && state != .idle ? $0 : nil }
+        // The Store first: it makes the check, in the same transaction as the write. Then the player follows.
+        var written: BookProgress?
+        do {
+            if let loaded, state != .loading {
+                let new = progress(of: loaded, at: finished ? loaded.duration : 0, isFinished: finished)
+                written = try database.saveProgress(new, listening: isPlaying && !finished, if: check) ? new : nil
+            } else {
+                written = try database.setFinished(finished, ofBook: bookID, at: clock.now, if: check)
             }
-            do {
-                try database.setFinished(finished, ofBook: bookID, at: clock.now)
-            } catch {
-                log.error("Couldn't set Finished: \(String(describing: error), privacy: .public)")
-            }
-            return
+            guard written != nil else { return nil }
+        } catch {
+            log.error("Couldn't set Finished: \(String(describing: error), privacy: .public)")
+            guard check == nil else { return nil }
         }
-        if finished {
-            finish(because: .endOfBook)
+        guard let loaded else { return written }
+        if state == .loading {
+            // The load in flight goes on to the new position and keeps the new Finished.
+            isFinished = finished
+            position = finished ? loaded.duration : 0
+        } else if finished {
+            finish(because: .endOfBook, saves: false)
         } else {
-            seek(to: 0)
+            isFinished = false
+            move(to: 0, saves: false)
         }
+        return written
     }
 
     public func togglePlayPause() {
@@ -408,18 +424,18 @@ public final class Player {
     public func seek(to time: Double) {
         guard book != nil, state != .idle else { return }
         isFinished = false
-        moveAndSave(to: time)
+        move(to: time, saves: true)
     }
 
-    /// Moves to `time` and saves, leaving Finished as it is.
-    private func moveAndSave(to time: Double) {
+    /// Moves to `time`, leaving Finished as it is. Saves, unless the Store has it already.
+    private func move(to time: Double, saves: Bool) {
         guard let book, state != .idle else { return }
         clearPickUp()
         let target = min(max(time, 0), book.duration)
         sleepTimerSeeked(to: target)
         position = target
         pendingSeeks += 1
-        save()
+        if saves { save() }
         let interval = Signposts.begin(.seekToAudio)
         Task {
             await audio.seek(to: target)
@@ -549,13 +565,18 @@ public final class Player {
     /// Writes the position, now as the last-changed time, and Finished.
     func save() {
         guard let book else { return }
-        let now = Date(millisecondsSince1970: clock.now.millisecondsSince1970)
-        let progress = BookProgress(bookID: book.id, position: position, lastChanged: now, isFinished: isFinished)
+        let progress = progress(of: book, at: position, isFinished: isFinished)
         do {
             // The same write records it in the listening sessions (Player+Sessions.swift).
             try database.saveProgress(progress, listening: state == .playing)
         } catch {
             log.error("Couldn't save the position: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    /// The Book's progress with this position and Finished, changed now.
+    private func progress(of book: BookDetail, at position: Double, isFinished: Bool) -> BookProgress {
+        let now = Date(millisecondsSince1970: clock.now.millisecondsSince1970)
+        return BookProgress(bookID: book.id, position: position, lastChanged: now, isFinished: isFinished)
     }
 }

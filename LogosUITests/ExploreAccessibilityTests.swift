@@ -57,51 +57,79 @@ final class ExploreAccessibilityTests: XCTestCase {
         // The fixture Library of this size offers one Book, so it's the same card every time. The order is random.
         let app = openExplore("library68", textSize: textSize)
         let card = app.exploreCard.frame
-        try audit(app, "the front", card: card)
+        try audit(app, .front, card: card)
 
         app.exploreCard.tap()
         require(app.exploreCardBack, in: app, timeout: 5, "The card didn't turn over")
-        try audit(app, "the back", card: card)
+        try audit(app, .back, card: card)
 
         app.buttons["Not Now"].tap()
         require(app.staticTexts["No Books left"], in: app, timeout: 5, "More than one Book was offered")
         require(app.buttons["Offer 1 Not Now Book again"], in: app, timeout: 5, "No reset button")
-        try audit(app, "“No Books left”", card: card)
+        try audit(app, .noBooksLeft, card: card)
         app.buttons["Undo Not Now, The Dawn North"].tap()  // the next launch offers it again
         require(app.exploreCard, in: app, timeout: 5, "Undo didn't bring the card back")
     }
 
-    private func audit(_ app: XCUIApplication, _ part: String, card: CGRect) throws {
+    /// What's on screen during an audit.
+    private enum Part: String {
+        case front = "the front"
+        case back = "the back"
+        case noBooksLeft = "“No Books left”"
+    }
+
+    private func audit(_ app: XCUIApplication, _ part: Part, card: CGRect) throws {
         let miniPlayer = app.miniPlayer.exists ? app.miniPlayer.frame : .null
         var found: [String] = []
         // Every issue is noted here and "handled" there: the audit's own failure doesn't say which element it is.
         try app.performAccessibilityAudit { issue in
-            if !Self.isLeftOut(issue, miniPlayer: miniPlayer, card: card) {
+            if !Self.isLeftOut(issue, on: part, miniPlayer: miniPlayer, card: card) {
                 let element = issue.element.map { "“\($0.label.prefix(60))” at \($0.frame)" } ?? "no element"
                 found.append("\(issue.compactDescription): \(element)")
             }
             return true
         }
-        XCTAssertEqual(found, [], "On \(part)")
+        XCTAssertEqual(found, [], "On \(part.rawValue)")
     }
 
-    /// What the audit finds that isn't a fault in Explore.
-    private static func isLeftOut(_ issue: XCUIAccessibilityAuditIssue, miniPlayer: CGRect, card: CGRect) -> Bool {
-        // Text in the system's own secondary colour, as in every tab. It gets darker with Increase Contrast.
-        if issue.compactDescription == "Contrast nearly passed" { return true }
-        // The lines on the front, which end in "…" when they're too long: VoiceOver reads the whole card as one item
-        // instead, so the audit has no element for them.
-        guard let element = issue.element else { return issue.auditType == .textClipped }
+    /// What the audit finds that isn't a fault in Explore: as little as possible, each with its reason.
+    private static func isLeftOut(
+        _ issue: XCUIAccessibilityAuditIssue, on part: Part, miniPlayer: CGRect, card: CGRect
+    ) -> Bool {
+        let element = issue.element
+        let frame = element?.frame ?? .null
+        // By its middle: its lines stick out by a fraction of a point.
+        let isInMiniPlayer = miniPlayer.contains(CGPoint(x: frame.midX, y: frame.midY))
+        if issue.compactDescription == "Contrast nearly passed" {
+            return isInMiniPlayer || hasSystemColour(element, on: part, card: card)
+        }
+        guard let element else { return false }
         // The texts under the buttons stop growing on purpose: holding a button shows its name large. And the audit
-        // can't tell what's behind them, so it fails their contrast in plain black too (it's about 8:1).
+        // can't tell what's behind them, so it fails their contrast in plain black too (it's about 7:1).
         if ["Want to Listen", "Listened", "Not Now"].contains(element.label) {
             return [.dynamicType, .contrast].contains(issue.auditType)
         }
         guard [.contrast, .textClipped].contains(issue.auditType) else { return false }
         // The mini-player's text is cut off at the accessibility sizes, which also fails as contrast. Take this out
         // when https://github.com/kracobsen/logos/issues/84 is closed.
-        if miniPlayer.contains(element.frame) { return true }
-        // The back scrolls, so its text goes on below the edge of the card.
-        return element.frame.maxY > card.maxY
+        if isInMiniPlayer { return true }
+        // The description goes on below the edge of the card, which scrolls: out there it's clipped, and the audit
+        // compares its colour with what's drawn instead.
+        return part == .back && frame.minY < card.maxY && frame.maxY > card.maxY
+    }
+
+    /// Whether this is one of the texts in Explore in a colour of the system's own that's on the faint side, as in every
+    /// tab. Those get darker with Increase Contrast. The audit doesn't always say which element it's about.
+    private static func hasSystemColour(_ element: XCUIElement?, on part: Part, card: CGRect) -> Bool {
+        switch part {
+        case .front:
+            // The author, the Series and the duration.
+            element.map { card.contains($0.frame) } ?? true
+        case .back:
+            false
+        case .noBooksLeft:
+            // The line under it, and the reset button: the system's prominent button, like Continue on a Series page.
+            element.map { $0.label.hasPrefix("You've been through") || $0.label.hasPrefix("Offer ") } ?? true
+        }
     }
 }

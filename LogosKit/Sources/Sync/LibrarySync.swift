@@ -37,7 +37,8 @@ public enum SyncOutcome: Sendable, Hashable {
 /// 1. rechecks the Server version (`/status`) and stops below 2.36;
 /// 2. stage 1: fetches the full Library list and applies it to the Store in one transaction, deleting Books the
 ///    Server no longer lists. An empty, failed or undecodable list is never applied.
-///    Then it fetches progress and, if that worked, Want to Listen (``WantToListenSync``).
+///    Then it fetches progress, sends the Want to Listen changes and, if the progress fetch worked, fetches that list
+///    (``WantToListenSync``).
 /// 3. stage 2: fetches full Book data for every Book that's behind (`LibrarySync+BookData.swift`);
 /// 4. stage 3: fetches covers that are behind (`CoverSync`).
 ///
@@ -59,7 +60,8 @@ public actor LibrarySync {
     public nonisolated let progress: ProgressSync
     /// The listening-sessions outbox, sharing this sync's `Auth`; it runs a progress fetch after each send.
     public nonisolated let outbox: SessionOutbox
-    /// Want to Listen, sharing this sync's `Auth`. Each sync sends its changes and fetches it, after the progress fetch.
+    /// Want to Listen, sharing this sync's `Auth`. Each sync sends its changes, and fetches it after a successful
+    /// progress fetch.
     public nonisolated let wantToListen: WantToListenSync
     /// Needs sign-in and Server too old, signing in again and the token side of signing out, sharing this sync's
     /// `Auth`.
@@ -128,6 +130,9 @@ public actor LibrarySync {
             // After stage 1 (so Books new in this list get their progress too) and before the slower stages.
             if case .fetched = await progress.fetch() {
                 await wantToListen.sync()
+            } else {
+                // Only fetching the list needs the progress; the changes don't.
+                await wantToListen.send()
             }
         }
         guard outcome == .synced else { return outcome }

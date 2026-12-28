@@ -16,7 +16,7 @@ public struct SignOutSummary: Sendable, Hashable {
 
     public init(
         downloadCount: Int, downloadBytes: Int64, unsentSessionCount: Int, unsentFinishedChangeCount: Int,
-        unsentWantToListenChangeCount: Int = 0
+        unsentWantToListenChangeCount: Int
     ) {
         self.downloadCount = downloadCount
         self.downloadBytes = downloadBytes

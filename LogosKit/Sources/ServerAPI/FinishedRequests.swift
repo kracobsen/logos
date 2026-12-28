@@ -10,19 +10,12 @@ extension Requests {
     static func updateFinished(_ change: FinishedChange, duration: Double, on server: URL, accessToken: String)
         -> URLRequest
     {
-        var request = URLRequest(
-            url: server.appending(path: "api/me/progress").appending(path: change.bookID))
-        request.httpMethod = "PATCH"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         let acted = change.lastUpdate.millisecondsSince1970
         let body = FinishedBody(
             isFinished: change.isFinished, currentTime: change.position, duration: duration > 0 ? duration : nil,
             lastUpdate: acted, finishedAt: change.isFinished ? acted : nil)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        request.httpBody = try? encoder.encode(body)
-        return request
+        let url = server.appending(path: "api/me/progress").appending(path: change.bookID)
+        return authorized(json("PATCH", url, body), accessToken)
     }
 }
 

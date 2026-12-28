@@ -4,8 +4,9 @@ import XCTest
 /// tests survive layout changes.
 @MainActor
 enum Logos {
-    /// A launch of the app in a `TestLaunch` mode (see `Logos/TestLaunch.swift`): `"signedOut"`, `"library940"` or
-    /// `"library3000"`.
+    /// A launch of the app in a `TestLaunch` mode (see `Logos/TestLaunch.swift`): `"signedOut"`, or a Library of any
+    /// size. The performance tests use `"library940"` and `"library3000"`. The accessibility tests use smaller ones:
+    /// `"library75"`, and `"library68"`, where Explore offers exactly one Book.
     static func app(_ mode: String, reset: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["LOGOS_TEST_LAUNCH"] = mode

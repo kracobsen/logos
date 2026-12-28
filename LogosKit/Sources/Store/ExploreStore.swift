@@ -24,13 +24,31 @@ extension AppDatabase {
 
     /// What Explore offers now, then again each time that changes. The Library is read again after every write to a
     /// Book or its progress (every second during playback), so follow it only while Explore is on screen.
-    public func exploreOfferUpdates() -> AsyncThrowingStream<ExploreOffer, any Error> {
-        observe(Self.fetchExploreOffer)
+    ///
+    /// - Parameter bookIDs: the Books on the cards. The offer comes again when their details change, too.
+    public func exploreOfferUpdates(
+        withDetailsOf bookIDs: Set<String> = []
+    ) -> some AsyncSequence<ExploreOffer, any Error> {
+        observe { db in
+            try ExploreReading(
+                offer: Self.fetchExploreOffer(db), details: bookIDs.compactMap { try Self.fetchBookDetail(db, id: $0) })
+        }.map(\.offer)
+    }
+
+    private struct ExploreReading: Sendable, Equatable {
+        let offer: ExploreOffer
+        let details: [BookDetail]
     }
 
     /// The Book as Explore sees it, or `nil` if the Library doesn't have it.
     public func exploreBook(_ bookID: String) throws -> ExploreBook? {
         try pool.read { db in try Self.fetchExploreBooks(db, bookID: bookID).first }
+    }
+
+    /// Whether a change to the Book may be made: there's no `check`, or it holds. Runs in the change's transaction.
+    static func passes(_ check: ExploreBook.Check?, _ db: Database, bookID: String) throws -> Bool {
+        guard let check else { return true }
+        return try check(fetchExploreBooks(db, bookID: bookID).first)
     }
 
     @Sendable static func fetchExploreOffer(_ db: Database) throws -> ExploreOffer {
@@ -88,13 +106,22 @@ extension AppDatabase {
 
     // MARK: Not Now
 
-    /// Sets the Book aside until a reset, or takes that back. A Book on Want to Listen never gets an answer.
-    public func setNotNow(_ isNotNow: Bool, forBook bookID: String) throws {
+    /// Sets the Book aside until a reset, or takes that back. A Book on Want to Listen never gets an answer. Returns
+    /// whether that changed anything.
+    ///
+    /// - Parameter check: what has to be true of the Book for it.
+    @discardableResult
+    public func setNotNow(_ isNotNow: Bool, forBook bookID: String, if check: ExploreBook.Check? = nil) throws -> Bool {
         try pool.write { db in
-            guard isNotNow else { return try Self.deleteNotNow(db, bookID: bookID) }
-            guard try !Self.isOnWantToListen(db, bookID: bookID) else { return }
-            try db.execute(
-                sql: "INSERT OR IGNORE INTO notNow (bookID) SELECT id FROM book WHERE id = ?", arguments: [bookID])
+            guard try Self.passes(check, db, bookID: bookID) else { return false }
+            if isNotNow {
+                guard try !Self.isOnWantToListen(db, bookID: bookID) else { return false }
+                try db.execute(
+                    sql: "INSERT OR IGNORE INTO notNow (bookID) SELECT id FROM book WHERE id = ?", arguments: [bookID])
+            } else {
+                try Self.deleteNotNow(db, bookID: bookID)
+            }
+            return db.changesCount > 0
         }
     }
 

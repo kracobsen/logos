@@ -11,19 +11,12 @@ extension Requests {
         _ sessions: [OutboxSession], device: ClientDevice, libraryID: String, on server: URL, accessToken: String,
         timeZone: TimeZone = .current
     ) -> URLRequest {
-        var request = URLRequest(url: server.appending(path: "api/session/local-all"))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         let body = SyncSessionsBody(
             deviceInfo: .init(
                 deviceId: device.deviceID, clientName: device.clientName, clientVersion: device.clientVersion,
                 manufacturer: device.manufacturer, model: device.model, sdkVersion: device.sdkVersion),
             sessions: sessions.map { SyncSessionsBody.Session($0, libraryID: libraryID, timeZone: timeZone) })
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        request.httpBody = try? encoder.encode(body)
-        return request
+        return authorized(json("POST", server.appending(path: "api/session/local-all"), body), accessToken)
     }
 }
 

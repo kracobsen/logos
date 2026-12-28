@@ -102,7 +102,7 @@ struct WantToListenRowView: View {
                         Text(row.authorName)
                     }
                     if row.duration > 0 {
-                        Text(hoursAndMinutes(row.duration))
+                        Text(hoursAndMinutesText(row.duration))
                             .monospacedDigit()
                     }
                 }
@@ -113,29 +113,6 @@ struct WantToListenRowView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Book detail's bookmark icon beside the Finished icon: adds the Book to Want to Listen or takes it off.
-struct WantToListenButton: View {
-    let model: BookDetailModel
-
-    var body: some View {
-        if let toggle = model.wantToListenToggle {
-            Button {
-                model.toggleWantToListen()
-            } label: {
-                // As wide as the Finished icon, so the two circles are the same size.
-                Image(systemName: "checkmark.circle")
-                    .hidden()
-                    .overlay {
-                        Image(systemName: toggle.systemImage)
-                            .contentTransition(.symbolEffect(.replace))
-                    }
-            }
-            .bookDetailIcon()
-            .accessibilityLabel(toggle.title)
-        }
     }
 }
 
@@ -200,24 +177,4 @@ struct BookProgressSection: View {
         .foregroundStyle(.secondary)
         .task { await model.observe() }
     }
-}
-
-/// "1 hr, 5 min left (43 min)": the time left with the wall-clock time playing it takes at `speed` in parentheses,
-/// or the time left alone where the speed doesn't change it.
-func timeLeftText(_ seconds: TimeInterval, speed: Double) -> String {
-    let left = timeLeftText(seconds)
-    guard speed > 0, speed.isFinite else { return left }
-    let atSpeed = hoursAndMinutes(seconds / speed)
-    return atSpeed == hoursAndMinutes(seconds) ? left : "\(left) (\(atSpeed))"
-}
-
-/// "1 hr, 5 min left", at 1×.
-func timeLeftText(_ seconds: TimeInterval) -> String {
-    "\(hoursAndMinutes(seconds)) left"
-}
-
-/// "1 hr, 5 min".
-private func hoursAndMinutes(_ seconds: TimeInterval) -> String {
-    Duration.seconds(seconds.rounded())
-        .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 2))
 }
