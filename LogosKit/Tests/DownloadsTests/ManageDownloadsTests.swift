@@ -3,6 +3,7 @@ import Downloads
 import Foundation
 import ServerAPI
 import Store
+import Synchronization
 import Testing
 
 @Suite("Managing Downloads")
@@ -122,5 +123,72 @@ struct ManageDownloadsTests {
         #expect(fixture.onDisk("a", "01.mp3") == nil)
         #expect(!FileManager.default.fileExists(atPath: fixture.files.folder(forBook: "a").path(percentEncoded: false)))
         #expect(try fixture.state("b") == .downloading)
+    }
+}
+
+@Suite("Cancelling a Download while its files are being enqueued")
+struct CancelWhileEnqueuingTests {
+    /// Runs `duringFirst` while the first file is being enqueued, as an actor lets other calls in there.
+    private final class SlowTransfers: FileTransfers {
+        let transfers: FakeFileTransfers
+        let duringFirst = Mutex<(@Sendable () async -> Void)?>(nil)
+
+        init(_ transfers: FakeFileTransfers) {
+            self.transfers = transfers
+        }
+
+        func enqueue(_ request: FileTransferRequest) async {
+            await transfers.enqueue(request)
+            let hook = duringFirst.withLock { hook in
+                defer { hook = nil }
+                return hook
+            }
+            await hook?()
+        }
+
+        func setEventHandler(_ handler: @escaping @Sendable (FileTransferEvent) async -> Void) async {
+            await transfers.setEventHandler(handler)
+        }
+        func running() async -> Set<FileTransfer> { await transfers.running() }
+        func cancel(bookID: String) async { await transfers.cancel(bookID: bookID) }
+        func setAllowsCellularAccess(_ allowed: Bool) async { await transfers.setAllowsCellularAccess(allowed) }
+    }
+
+    private func downloader(_ fixture: DownloadsFixture, _ transfers: SlowTransfers) -> Downloader {
+        Downloader(
+            database: fixture.database, api: fixture.server,
+            auth: Auth(
+                server: fixture.server.address, api: fixture.server, tokenStore: fixture.tokens, clock: fixture.clock),
+            transfers: transfers, files: fixture.files, covers: fixture.covers, clock: fixture.clock,
+            storage: fixture.storage)
+    }
+
+    @Test("Cancelled part-way, the rest of the Book's files aren't enqueued")
+    func cancelled() async throws {
+        let fixture = try await DownloadsFixture(books: [
+            book("a", files: [("01.mp3", 10), ("02.mp3", 10), ("03.mp3", 10)])
+        ])
+        let transfers = SlowTransfers(fixture.server.transfers)
+        let downloader = downloader(fixture, transfers)
+        transfers.duringFirst.withLock { $0 = { await downloader.cancel("a") } }
+
+        await downloader.download("a")
+
+        #expect(fixture.pending.isEmpty)
+        #expect(try fixture.state("a") == nil)
+    }
+
+    @Test("Signed out part-way, nothing is left in flight")
+    func signedOut() async throws {
+        let fixture = try await DownloadsFixture(books: [
+            book("a", files: [("01.mp3", 10), ("02.mp3", 10), ("03.mp3", 10)])
+        ])
+        let transfers = SlowTransfers(fixture.server.transfers)
+        let downloader = downloader(fixture, transfers)
+        transfers.duringFirst.withLock { $0 = { await downloader.signOut() } }
+
+        await downloader.download("a")
+
+        #expect(fixture.pending.isEmpty)
     }
 }

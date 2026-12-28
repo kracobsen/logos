@@ -175,8 +175,8 @@ public actor Downloader {
 
     /// Starts Books until one is in flight or the queue is empty. Only in the foreground.
     private func advance() async {
-        guard isInForeground, !isSignedOut else { return }
-        while true {
+        // Asked again before each Book: Logos may be signed out or go to the background while one starts.
+        while isInForeground, !isSignedOut {
             guard checkStorage() else { return }
             let bookID: String?
             do {
@@ -300,6 +300,11 @@ public actor Downloader {
                 FileTransferRequest(
                     transfer: transfer, ino: track.ino, server: server, accessToken: token,
                     destination: files.url(forBook: bookID, relPath: file.relPath), resumeData: file.resumeData))
+            // Cancelled or signed out while that waited: take it back, and leave the rest.
+            guard !isSignedOut, isDownloading(bookID) else {
+                await transfers.cancel(bookID: bookID)
+                return .gone
+            }
         }
         return finishIfComplete(bookID) ? .done : .inFlight
     }

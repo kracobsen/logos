@@ -149,9 +149,13 @@ public final class BackgroundFileTransfers: NSObject, FileTransfers, Sendable {
             return state.allowsCellularAccess != allowed
         }
         guard changed else { return }
-        // A task's request can't change: replace each running one, resuming from what it has received.
+        // A task's request can't change: replace each running one, resuming from what it has received. After a relaunch
+        // the setting counts as changed here, but the tasks from before already have it; and the ones that finished
+        // while Logos wasn't running still have to report their files.
         for task in await tasks(where: { _ in true }) {
-            guard let task = task as? URLSessionDownloadTask, var request = task.originalRequest else { continue }
+            guard let task = task as? URLSessionDownloadTask, task.state != .completed,
+                var request = task.originalRequest, request.allowsCellularAccess != allowed
+            else { continue }
             let description = task.taskDescription
             silence(task)
             let resumeData = await task.cancelByProducingResumeData()
@@ -245,9 +249,8 @@ extension BackgroundFileTransfers: URLSessionDownloadDelegate {
         guard !isSilenced(task), let description = Self.description(of: task) else { return }
         silence(task)
         let transfer = FileTransfer(bookID: description.bookID, relPath: description.relPath)
-        let nsError = error.map { $0 as NSError }
-        let resumeData = nsError?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
-        let reason = nsError?.localizedDescription ?? "The transfer ended without a file"
+        let resumeData = (error as NSError?)?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
+        let reason = error?.loggableReason ?? "The transfer ended without a file"
         log.info("A file transfer stopped: \(reason, privacy: .public)")
         send(.failed(transfer, reason: reason, resumeData: resumeData))
     }
@@ -256,7 +259,7 @@ extension BackgroundFileTransfers: URLSessionDownloadDelegate {
         _ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
         totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64
     ) {
-        guard let description = Self.description(of: downloadTask) else { return }
+        guard !isSilenced(downloadTask), let description = Self.description(of: downloadTask) else { return }
         let now = clock.now
         let due = state.withLock { state in
             if let last = state.lastProgress[downloadTask.taskIdentifier], now.timeIntervalSince(last) < 0.5 {
