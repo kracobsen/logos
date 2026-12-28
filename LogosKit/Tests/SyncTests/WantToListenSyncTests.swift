@@ -545,6 +545,7 @@ struct WantToListenSyncTests {
         defer { running.cancel() }
 
         try fixture.want("a")
+        await timerStarted(fixture)
         await fixture.clock.advance(by: .seconds(30))
         try fixture.want("b")
         await fixture.clock.advance(by: .seconds(29))
@@ -556,6 +557,7 @@ struct WantToListenSyncTests {
 
         await fixture.clock.advance(by: .seconds(10))
         try fixture.want("c")
+        await timerStarted(fixture)
         await fixture.clock.advance(by: .seconds(59))
         #expect(times.all.count == 1)
         await fixture.clock.advance(by: .seconds(1))
@@ -605,6 +607,7 @@ struct WantToListenSyncTests {
         defer { running.cancel() }
 
         try fixture.want("a")
+        await timerStarted(fixture)
         await fixture.clock.advance(by: .seconds(60))
         await eventually { fixture.listRequestLog.count == 2 }
         await fixture.clock.advance(by: .seconds(600))
@@ -612,6 +615,7 @@ struct WantToListenSyncTests {
 
         fixture.server.isReachable = { _ in true }
         try fixture.want("b")
+        await timerStarted(fixture)
         await fixture.clock.advance(by: .seconds(60))
         await eventually { fixture.serverList == ["a", "b"] }
         #expect(fixture.serverList == ["a", "b"])
