@@ -17,6 +17,8 @@ public struct RootView: View {
     let signInAgain: SignInAgainModel?
     @State private var selection: AppTab = .inProgress
     @State private var showsSettings = false
+    private let prototype: PrototypeCards  // PROTOTYPE
+    @State private var showsPrototypeStack = false  // PROTOTYPE
     @Environment(\.scenePhase) private var scenePhase
 
     public init(
@@ -41,19 +43,41 @@ public struct RootView: View {
         self.settings = settings
         self.listening = listening
         self.signInAgain = signInAgain
+        prototype = PrototypeCards.shared(database: library.database)
+        _selection = State(initialValue: prototype.variant.tab)
+    }
+
+    private var prototypeTabs: [AppTab] { AppTab.allCases.filter { $0 != .explore || prototype.variant == .b } }
+
+    private func prototypeSwitched(to variant: PrototypeCards.Variant) {
+        showsPrototypeStack = false
+        selection = variant.tab
     }
 
     public var body: some View {
         TabView(selection: $selection) {
-            ForEach(AppTab.allCases, id: \.self) { tab in
+            ForEach(prototypeTabs, id: \.self) { tab in
                 Tab(tab.title, systemImage: tab.systemImage, value: tab) {
                     NavigationStack {
                         Group {
                             switch tab {
                             case .inProgress:
-                                InProgressView(model: inProgress, library: library, launch: launch)
+                                InProgressView(
+                                    model: inProgress, library: library, launch: launch,
+                                    prototype: prototype.variant == .c ? prototype : nil)
                             case .library:
                                 LibraryView(model: library, launch: launch)
+                                    .toolbar {  // PROTOTYPE: variant A's way in
+                                        if prototype.variant == .a {
+                                            ToolbarItem(placement: .topBarTrailing) {
+                                                Button("Find a Book", systemImage: "rectangle.stack") {
+                                                    showsPrototypeStack = true
+                                                }
+                                            }
+                                        }
+                                    }
+                            case .explore:
+                                PrototypeFeedScreen(cards: prototype)
                             case .series:
                                 SeriesListView(model: series, library: library)
                             case .downloaded:
@@ -64,6 +88,9 @@ public struct RootView: View {
                                         .navigationTitle(tab.title)
                                 }
                             }
+                        }
+                        .safeAreaInset(edge: .bottom) {
+                            PrototypeSwitcher(cards: prototype, onSwitch: prototypeSwitched)
                         }
                         .safeAreaInset(edge: .top, spacing: 0) {
                             if let signInAgain { ConnectionBannerView(model: signInAgain) }
@@ -79,6 +106,9 @@ public struct RootView: View {
                 }
                 .badge(tab == .downloaded ? downloads?.badgeCount ?? 0 : 0)
             }
+        }
+        .fullScreenCover(isPresented: $showsPrototypeStack) {
+            PrototypeStackScreen(cards: prototype, onSwitch: prototypeSwitched)
         }
         .modifier(PlayerChrome(player: player))
         .sheet(isPresented: $showsSettings) {

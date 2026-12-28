@@ -126,7 +126,7 @@ extension LibraryModel {
 
 /// Plain text from the Server's HTML description: paragraphs and line breaks kept, tags dropped, entities decoded.
 /// Small and synchronous, unlike `NSAttributedString`'s HTML import (WebKit, main thread).
-private func plainText(fromHTML html: String) -> String {
+func plainText(fromHTML html: String) -> String {
     var text = html
     for (pattern, replacement) in [
         (#"(?i)<br\s*/?>"#, "\n"),

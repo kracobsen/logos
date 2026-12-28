@@ -4,6 +4,7 @@ public enum AppTab: Hashable, CaseIterable, Sendable {
     case library
     case series
     case downloaded
+    case explore  // PROTOTYPE: variant B
 
     public var title: String {
         switch self {
@@ -11,6 +12,7 @@ public enum AppTab: Hashable, CaseIterable, Sendable {
         case .library: "Library"
         case .series: "Series"
         case .downloaded: "Downloaded"
+        case .explore: "Explore"
         }
     }
 
@@ -20,6 +22,7 @@ public enum AppTab: Hashable, CaseIterable, Sendable {
         case .library: "books.vertical"
         case .series: "square.stack"
         case .downloaded: "arrow.down.circle"
+        case .explore: "sparkle.magnifyingglass"
         }
     }
 }

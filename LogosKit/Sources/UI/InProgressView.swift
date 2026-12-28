@@ -9,30 +9,35 @@ struct InProgressView: View {
     /// Book details open through the Library (its Store and sync).
     let library: LibraryModel
     let launch: LaunchSignpost?
+    var prototype: PrototypeCards?  // PROTOTYPE: variant C
     @State private var opener = BookOpener()
     @Environment(DownloadsModel.self) private var downloads: DownloadsModel?
 
     var body: some View {
-        List(model.rows) { row in
-            HStack(spacing: 12) {
-                Button {
-                    opener.open(row.id)
-                } label: {
-                    InProgressRowView(row: row)
-                }
-                .foregroundStyle(.primary)
-                Group {
-                    if downloads?.isDamagedNotOnServer(row.id, isNotOnServer: row.isNotOnServer) == true {
-                        // It can't be downloaded again: Book detail offers Remove Download.
-                        DamagedNotOnServerLabel(compact: true)
-                    } else {
-                        // Starts the Download, or resumes a downloaded Book.
-                        DownloadButton(bookID: row.id, size: 0, compact: true, resumes: true)
-                            .buttonStyle(.borderless)
+        List {
+            // PROTOTYPE: the fixture Library has over a hundred Books in progress; a few are enough here.
+            ForEach(prototype?.usesFakes == true ? Array(model.rows.prefix(2)) : model.rows) { row in
+                HStack(spacing: 12) {
+                    Button {
+                        opener.open(row.id)
+                    } label: {
+                        InProgressRowView(row: row)
                     }
+                    .foregroundStyle(.primary)
+                    Group {
+                        if downloads?.isDamagedNotOnServer(row.id, isNotOnServer: row.isNotOnServer) == true {
+                            // It can't be downloaded again: Book detail offers Remove Download.
+                            DamagedNotOnServerLabel(compact: true)
+                        } else {
+                            // Starts the Download, or resumes a downloaded Book.
+                            DownloadButton(bookID: row.id, size: 0, compact: true, resumes: true)
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                    .frame(width: 44, height: 44)
                 }
-                .frame(width: 44, height: 44)
             }
+            if let prototype { PrototypeInlineSection(cards: prototype) }
         }
         .listStyle(.plain)
         .overlay {
