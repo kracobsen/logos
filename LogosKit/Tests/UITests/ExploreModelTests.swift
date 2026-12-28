@@ -506,6 +506,20 @@ struct ExploreModelTests {
         #expect(isReady(ids[1]))
     }
 
+    @Test("Opening Explore is over once the first card's cover can be drawn, or at once if its Book has none")
+    func topCoverReady() async throws {
+        let (model, isReady) = try await preparedWithCovers([book("a"), book("b")])
+        model.give(.notNow, to: try #require(model.top?.id))
+        let top = try #require(model.top?.id)
+        #expect(!isReady(top))
+
+        await model.topCoverReady()
+
+        #expect(isReady(top))
+        await self.model().topCoverReady()  // no card yet
+        await prepared().topCoverReady()  // its covers haven't arrived
+    }
+
     @Test("After Already Listened the next Book in the Series is there at once, with its cover; Undo takes it away")
     func nextInSeries() async throws {
         let (model, isReady) = try await preparedWithCovers(

@@ -17,6 +17,7 @@ public struct RootView: View {
     let listening: ListeningReporter?
     let signInAgain: SignInAgainModel?
     @State private var selection: AppTab = .inProgress
+    @State private var openingExplore = ExploreSignpost()
     @State private var showsSettings = false
     @Environment(\.scenePhase) private var scenePhase
 
@@ -46,8 +47,18 @@ public struct RootView: View {
         self.signInAgain = signInAgain
     }
 
+    /// The tab on screen. Opening Explore is timed from here, where the tap comes in.
+    private var chosenTab: Binding<AppTab> {
+        Binding {
+            selection
+        } set: { tab in
+            if tab == .explore, selection != .explore { openingExplore.begin() }
+            selection = tab
+        }
+    }
+
     public var body: some View {
-        TabView(selection: $selection) {
+        TabView(selection: chosenTab) {
             ForEach(AppTab.allCases, id: \.self) { tab in
                 Tab(tab.title, systemImage: tab.systemImage, value: tab) {
                     NavigationStack {
@@ -67,7 +78,7 @@ public struct RootView: View {
                                         .navigationTitle(tab.title)
                                 }
                             case .explore:
-                                ExploreView(model: explore)
+                                ExploreView(model: explore, opening: openingExplore)
                             }
                         }
                         .safeAreaInset(edge: .top, spacing: 0) {

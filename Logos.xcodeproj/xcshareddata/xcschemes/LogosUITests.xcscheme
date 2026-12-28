@@ -39,6 +39,9 @@
             </BuildableReference>
             <SkippedTests>
                <Test
+                  Identifier = "ExplorePerformanceTests">
+               </Test>
+               <Test
                   Identifier = "LaunchPerformanceTests">
                </Test>
                <Test

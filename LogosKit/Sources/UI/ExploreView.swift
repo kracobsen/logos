@@ -5,6 +5,7 @@ import SwiftUI
 /// buttons under it, which sit where the swipes go; a tap turns it over.
 struct ExploreView: View {
     let model: ExploreModel
+    let opening: ExploreSignpost
 
     /// How far the top card is dragged.
     @State private var drag = CGSize.zero
@@ -70,6 +71,12 @@ struct ExploreView: View {
         .task(id: scenePhase == .background) {
             guard scenePhase != .background else { return }
             await model.follow()
+        }
+        .task(id: model.content) {
+            guard model.content != .preparing else { return }
+            await model.topCoverReady()
+            await FrameShown.next()
+            opening.end()
         }
     }
 
