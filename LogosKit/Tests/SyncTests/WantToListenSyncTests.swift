@@ -242,9 +242,9 @@ struct WantToListenSyncTests {
         let list = fixture.wantToListenSync()
         #expect(await list.sync() == .synced)
         try fixture.want("a")
-        let database = fixture.database
+        let (database, now) = (fixture.database, fixture.roundedNow)
         fixture.server.beforeHandling { request throws(ServerAPIError) in
-            if case .addToPlaylist = request { _ = try? database.setWantToListen(false, forBook: "a", at: Date()) }
+            if case .addToPlaylist = request { _ = try? database.setWantToListen(false, forBook: "a", at: now) }
         }
 
         #expect(await list.send() == .synced)
