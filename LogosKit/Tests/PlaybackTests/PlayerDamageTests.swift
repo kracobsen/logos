@@ -98,6 +98,37 @@ struct PlayerDamageTests {
                 == BookProgress(bookID: "first", position: 1500, lastChanged: fixture.clock.now, isFinished: false))
     }
 
+    @Test("Decode failures at different places each get their own tries: a long Book with many isn't damaged")
+    func decodeFailuresApart() async throws {
+        try fixture.addBook("first")
+        let player = fixture.player()
+        await player.play(bookID: "first")
+
+        for spot in 1...(Player.maxDecodeRetries + 2) {
+            fixture.audio.advance(to: Double(spot) * 100)
+            fixture.audio.failToDecode()
+            await fixture.settle()
+        }
+
+        #expect(player.state == .playing)
+        #expect(player.damaged == nil)
+        #expect(try fixture.database.downloadStatus(ofBook: "first")?.state == .downloaded)
+    }
+
+    @Test("A load that's cancelled isn't damage: the Download stays")
+    func cancelledLoad() async throws {
+        try fixture.addBook("first")
+        let player = fixture.player()
+        fixture.audio.isCancelledWhileLoading = true
+
+        await player.play(bookID: "first")
+
+        #expect(player.state == .idle)
+        #expect(player.problem == nil)
+        #expect(player.damaged == nil)
+        #expect(try fixture.database.downloadStatus(ofBook: "first")?.state == .downloaded)
+    }
+
     @Test("A damaged Not on Server Book stays, without its Download, and says it's no longer on the Server")
     func notOnServer() async throws {
         try fixture.addBook("first")

@@ -6,7 +6,8 @@ import Foundation
 /// Every time is in Book seconds: the timeline is the Book's files back to back, so player time is Book time.
 public protocol AudioPlayer: AnyObject {
     /// Replaces whatever was loaded with these files played back to back as one timeline, at 0 and paused. Returns
-    /// once it's ready to play. Throws if a file can't be opened or read.
+    /// once it's ready to play. Throws if a file can't be opened or read, and `CancellationError` if a later load or
+    /// unload came first (its files are never put back) or the task was cancelled.
     func load(_ files: [URL]) async throws
 
     /// Drops the timeline, paused.

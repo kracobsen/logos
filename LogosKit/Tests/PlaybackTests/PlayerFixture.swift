@@ -80,6 +80,20 @@ final class PlayerFixture {
         try database.applyLibraryList(books, syncedAt: clock.now)
     }
 
+    /// The Book's audio files get other names on the Server, and the sync picks that up; the Download stays as it is.
+    func renameTracksOnServer(_ id: String) throws {
+        let book = books.first { $0.id == id }!
+        let detail = try database.bookDetail(id: id)!
+        let renamed = detail.tracks.map { track in
+            AudioTrack(
+                index: track.index, ino: track.ino, relPath: "Renamed \(track.relPath)", size: track.size,
+                duration: track.duration, startOffset: track.startOffset, mimeType: track.mimeType)
+        }
+        try database.applyBookData([
+            BookData(book: book, chapters: detail.chapters.chapters, tracks: renamed, series: [])
+        ])
+    }
+
     func fileURLs(_ id: String, count: Int = 2) -> [URL] {
         (0..<count).map { files.url(forBook: id, relPath: "Part \($0 + 1).m4b") }
     }

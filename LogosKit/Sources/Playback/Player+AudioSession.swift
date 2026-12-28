@@ -36,6 +36,7 @@ extension Player {
         mediaServicesResets += 1
         guard let book, state != .idle else { return }
         let wasPlaying = state == .playing
+        startsWhenLoaded = false
         state = .loading
         var saved = position
         do {
@@ -49,5 +50,6 @@ extension Player {
         guard await reload(book, at: saved) else { return }
         state = .paused
         pickUpPending()
+        if startsWhenLoaded { play() }
     }
 }

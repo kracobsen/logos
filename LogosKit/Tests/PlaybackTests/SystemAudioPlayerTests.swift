@@ -106,6 +106,36 @@ struct SystemAudioPlayerTests {
         player.unload()
     }
 
+    @Test("A load replaced by a newer one stops, and never puts its files back over the newer ones")
+    func replacedLoad() async throws {
+        // Many files, so the first load is still building its timeline when the second one is done.
+        let many = try (0..<40).map { try audioFile("many-\($0).m4a", seconds: 1) }
+        let one = [try audioFile("one.m4a", seconds: 2)]
+        let player = SystemAudioPlayer()
+
+        let first = Task { try await player.load(many) }
+        await Task.yield()
+        try await player.load(one)
+        await #expect(throws: (any Error).self) { try await first.value }
+
+        await player.seek(to: 30)  // within the first load's 40 s, past the end of the second's 2 s
+        #expect(player.currentTime < 3)
+        player.unload()
+    }
+
+    @Test("Unloading while files load leaves nothing loaded, and the load stops")
+    func unloadWhileLoading() async throws {
+        let many = try (0..<40).map { try audioFile("many-\($0).m4a", seconds: 1) }
+        let player = SystemAudioPlayer()
+
+        let load = Task { try await player.load(many) }
+        await Task.yield()
+        player.unload()
+
+        await #expect(throws: (any Error).self) { try await load.value }
+        #expect(player.pitchAlgorithm == nil)
+    }
+
     @Test("A missing file fails the load")
     func missingFile() async throws {
         let player = SystemAudioPlayer()

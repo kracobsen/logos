@@ -11,9 +11,14 @@ public struct PlaybackTimes: Sendable, Hashable {
     /// The speed playing runs at (1 = normal).
     public let speed: Double
 
-    public init(position: Double, chapters: ChapterList, bookDuration: Double, speed: Double = 1) {
+    /// - Parameter chapter: the Chapter to show, whatever the position: while the listener drags the scrubber it stays
+    ///   the one the drag began in, also at its very end (which is where the next one starts). Without it, the one the
+    ///   position is in.
+    public init(
+        position: Double, chapters: ChapterList, bookDuration: Double, speed: Double = 1, in chapter: Chapter? = nil
+    ) {
         self.position = min(max(position, 0), max(bookDuration, 0))
-        self.chapter = chapters.chapter(at: self.position)
+        self.chapter = chapter ?? chapters.chapter(at: self.position)
         self.bookDuration = bookDuration
         self.speed = speed > 0 && speed.isFinite ? speed : 1
     }

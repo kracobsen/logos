@@ -58,4 +58,16 @@ struct PlaybackTimesTests {
         #expect(normal.chapterLeftAtSpeed == 600)
         #expect(normal.bookLeftAtSpeed == 2700)
     }
+
+    @Test("While the scrubber is dragged the Chapter stays, also at its very end, where the next one starts")
+    func keepsScrubbedChapter() {
+        let two = chapters.chapters[1]
+        let end = PlaybackTimes(position: 1500, chapters: chapters, bookDuration: 3600, in: two)
+        #expect(end.chapter == two)
+        #expect(end.chapterElapsed == 900)
+        #expect(end.chapterLeft == 0)
+        #expect(end.bookLeft == 2100)
+
+        #expect(PlaybackTimes(position: 1500, chapters: chapters, bookDuration: 3600).chapter.title == "Three")
+    }
 }

@@ -34,6 +34,8 @@ public final class Player {
     }
 
     public internal(set) var state: State = .idle
+    /// While a Book loads: whether it plays once it's loaded. Play and Pause change it.
+    public internal(set) var startsWhenLoaded = false
     /// The loaded Book, from the moment it starts loading.
     public private(set) var book: BookDetail?
     /// In Book seconds. Moves to a seek's target straight away.
@@ -65,6 +67,8 @@ public final class Player {
     public static let maxDecodeRetries = 10
     /// How far before a decode failure playing restarts after reloading, in seconds.
     public static let decodeRetryBackoff = 1.0
+    /// A decode failure further than this from the last one, in seconds, is another bad spot, with its own tries.
+    static let decodeSpotSize = 10.0
 
     @ObservationIgnored let database: AppDatabase
     @ObservationIgnored private let files: DownloadFiles
@@ -76,7 +80,12 @@ public final class Player {
     @ObservationIgnored private var loadGeneration = 0
     /// Seeks sent to the player and not finished yet; time reports are stale until they are.
     @ObservationIgnored private var pendingSeeks = 0
+    /// Tries at the last bad spot, and where it is.
     @ObservationIgnored private var decodeRetries = 0
+    @ObservationIgnored private var lastDecodeFailure: Double?
+    /// The loaded Book's files, in play order. The ones downloaded, not the ones the Server lists now: files renamed or
+    /// replaced there since don't make the Download damaged.
+    @ObservationIgnored private var loadedFiles: [URL] = []
     /// Reloads (``reload(_:at:)``) not finished yet: the player sits at 0 on a fresh timeline until they land.
     @ObservationIgnored private var reloadsInFlight = 0
     @ObservationIgnored private var playToAudio: SignpostInterval?
@@ -124,6 +133,9 @@ public final class Player {
 
     public var isPlaying: Bool { state == .playing }
 
+    /// Playing, or about to: the Book is still loading and starts once it's loaded. Pause stops either.
+    public var isPlayingOrStarting: Bool { isPlaying || (state == .loading && startsWhenLoaded) }
+
     // MARK: - Loading
 
     /// Plays a downloaded Book: the loaded one resumes; another one is loaded at its saved position (the current one
@@ -134,7 +146,7 @@ public final class Player {
             return
         }
         let interval = Signposts.begin(.playOtherBook)
-        guard await load(bookID) else {
+        guard await load(bookID, starts: true), startsWhenLoaded else {
             interval.end()
             return
         }
@@ -145,12 +157,12 @@ public final class Player {
     public func play(bookID: String, from position: Double) async {
         if book?.id != bookID || state == .idle {
             let interval = Signposts.begin(.playOtherBook)
-            guard await load(bookID) else {
+            guard await load(bookID, starts: true) else {
                 interval.end()
                 return
             }
             seek(to: position)
-            start(signpost: interval)
+            if startsWhenLoaded { start(signpost: interval) } else { interval.end() }
         } else {
             seek(to: position)
             play()
@@ -158,7 +170,8 @@ public final class Player {
     }
 
     /// Loads the last-played Book (the most recently changed downloaded one) paused at its position, unless a Book is
-    /// loaded already. Never plays. Call it just after launch, once the Library is interactive.
+    /// loaded already. Never plays by itself (only if the listener taps Play while it loads). Call it just after
+    /// launch, once the Library is interactive.
     public func restoreLastPlayed() async {
         guard book == nil else { return }
         let interval = Signposts.begin(.lastPlayedBookReady)
@@ -166,7 +179,7 @@ public final class Player {
         do {
             guard let bookID = try database.lastPlayedBookID() else { return }
             // Not a user action: a damaged Download is marked not downloaded without a notice.
-            _ = await load(bookID, reportsDamage: false)
+            if await load(bookID, starts: false, reportsDamage: false), startsWhenLoaded { play() }
         } catch {
             log.error("Couldn't read the last-played Book: \(String(describing: error), privacy: .public)")
         }
@@ -174,8 +187,8 @@ public final class Player {
 
     /// Loads the Book paused at its saved position. Returns whether it's loaded (and no later load replaced it).
     /// A damaged Download (a file missing, the wrong size or not opening) is discarded; `reportsDamage` says whether
-    /// to publish it in ``damaged``.
-    private func load(_ bookID: String, reportsDamage: Bool = true) async -> Bool {
+    /// to publish it in ``damaged``. `starts` is what ``startsWhenLoaded`` begins as; the caller starts it.
+    private func load(_ bookID: String, starts: Bool, reportsDamage: Bool = true) async -> Bool {
         pause(because: .switchedBook)
         cancelSleepTimer()
         loadGeneration += 1
@@ -183,9 +196,12 @@ public final class Player {
         problem = nil
         if reportsDamage { damaged = nil }
         decodeRetries = 0
+        lastDecodeFailure = nil
+        startsWhenLoaded = starts
         clearPickUp()
         let detail: BookDetail
         let saved: BookProgress?
+        let downloaded: [URL]
         do {
             guard let found = try database.bookDetail(id: bookID),
                 try database.downloadStatus(ofBook: bookID)?.state == .downloaded
@@ -201,17 +217,25 @@ public final class Player {
                 discardDamaged(found, reports: reportsDamage)
                 return false
             }
+            downloaded = try database.downloadFiles(ofBook: bookID).map {
+                files.url(forBook: bookID, relPath: $0.relPath)
+            }
         } catch {
             log.error("Couldn't read a Book to play: \(String(describing: error), privacy: .public)")
             unload(problem: .notDownloaded)
             return false
         }
         book = detail
+        loadedFiles = downloaded
         isFinished = saved?.isFinished ?? false
         position = min(max(saved?.position ?? 0, 0), detail.duration)
         state = .loading
         do {
-            try await audio.load(fileURLs(of: detail))
+            try await audio.load(downloaded)
+        } catch is CancellationError {
+            // Nothing wrong with the files: the Download stays.
+            if generation == loadGeneration { unload(problem: nil) }
+            return false
         } catch {
             guard generation == loadGeneration else { return false }
             log.error("Couldn't open a Book's files: \(String(describing: error), privacy: .public)")
@@ -278,21 +302,20 @@ public final class Player {
         audio.unload()
         clearPickUp()
         book = nil
+        loadedFiles = []
+        startsWhenLoaded = false
         position = 0
         isFinished = false
         state = .idle
         self.problem = problem
     }
 
-    private func fileURLs(of book: BookDetail) -> [URL] {
-        book.tracks.map { files.url(forBook: book.id, relPath: $0.relPath) }
-    }
-
     // MARK: - Controls
 
     /// Plays the loaded Book from where it is, without rewinding. A Finished Book starts again from 0 and is no
-    /// longer Finished.
+    /// longer Finished. A Book that's still loading starts once it's loaded.
     public func play() {
+        if state == .loading { startsWhenLoaded = true }
         guard book != nil, state == .paused else { return }
         start(signpost: Signposts.begin(.playLoadedBook))
     }
@@ -303,6 +326,7 @@ public final class Player {
             return
         }
         clearPickUp()
+        startsWhenLoaded = false
         resumesAfterInterruption = false
         if isFinished {
             isFinished = false
@@ -332,8 +356,10 @@ public final class Player {
         }
     }
 
-    /// Pauses and saves. Does nothing unless playing. Pausing within the Book's last 30 s finishes it.
+    /// Pauses and saves. Pausing within the Book's last 30 s finishes it. A Book that's still loading stays paused
+    /// once it's loaded. Otherwise does nothing unless playing.
     public func pause() {
+        if state == .loading { startsWhenLoaded = false }
         pause(because: .paused)
     }
 
@@ -416,7 +442,7 @@ public final class Player {
     }
 
     public func togglePlayPause() {
-        if state == .playing { pause() } else { play() }
+        if isPlayingOrStarting { pause() } else { play() }
     }
 
     /// Moves to `time` (in Book seconds): the position moves at once, the audio follows. Saves. A chosen position
@@ -490,10 +516,13 @@ public final class Player {
     }
 
     /// The xHE-AAC decoder bug (FB22340742) makes AVPlayer fail with -11821 at some positions. Like other clients,
-    /// reload the timeline and carry on from a second earlier, up to ``maxDecodeRetries`` times; then pause and save.
+    /// reload the timeline and carry on from a second earlier, up to ``maxDecodeRetries`` times at one spot; then pause
+    /// and save.
     private func decodeFailed(at time: Double) async {
         guard let book, state == .playing || state == .paused else { return }
         let wasPlaying = state == .playing
+        if let lastDecodeFailure, abs(time - lastDecodeFailure) > Self.decodeSpotSize { decodeRetries = 0 }
+        lastDecodeFailure = time
         guard decodeRetries < Self.maxDecodeRetries else {
             log.error("A Book kept failing to decode; giving up")
             pause(because: .failed)
@@ -526,7 +555,12 @@ public final class Player {
             pendingSeeks -= 1
         }
         do {
-            try await audio.load(fileURLs(of: book))
+            try await audio.load(loadedFiles)
+        } catch is CancellationError {
+            guard generation == loadGeneration else { return false }
+            pause(because: .stopped)
+            unload(problem: nil)
+            return false
         } catch {
             guard generation == loadGeneration else { return false }
             pause(because: .failed)

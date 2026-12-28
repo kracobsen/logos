@@ -78,14 +78,13 @@ struct MiniPlayerView: View {
                 Button {
                     player.togglePlayPause()
                 } label: {
-                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                    Image(systemName: player.isPlayingOrStarting ? "pause.fill" : "play.fill")
                         .font(.title3)
                         .frame(width: 36, height: 36)
                         .contentShape(.rect)  // not only the symbol takes taps
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-                .disabled(player.state == .loading)
+                .accessibilityLabel(player.isPlayingOrStarting ? "Pause" : "Play")
             }
             .padding(.horizontal, 16)
         }
@@ -98,13 +97,15 @@ struct MiniPlayerView: View {
 struct PlayerSheet: View {
     let player: Player
     @State private var scrubbing: Double?
+    /// The Chapter the drag began in. The scrubber keeps to it until the listener lets go.
+    @State private var scrubbedChapter: Chapter?
     @State private var showsChapters = false
 
     var body: some View {
         if let book = player.book {
             let times = PlaybackTimes(
                 position: scrubbing ?? player.position, chapters: book.chapters, bookDuration: book.duration,
-                speed: player.speed)
+                speed: player.speed, in: scrubbing == nil ? nil : scrubbedChapter)
             VStack(spacing: 20) {
                 Capsule()
                     .fill(.secondary)
@@ -153,7 +154,10 @@ struct PlayerSheet: View {
             Slider(
                 value: Binding(
                     get: { scrubbing ?? player.position },
-                    set: { scrubbing = $0 }
+                    set: {
+                        if scrubbing == nil { scrubbedChapter = chapter }
+                        scrubbing = $0
+                    }
                 ),
                 in: chapter.start...max(chapter.end, chapter.start + 0.001)
             ) { editing in
@@ -198,11 +202,10 @@ struct PlayerSheet: View {
             Button {
                 player.togglePlayPause()
             } label: {
-                Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                Image(systemName: player.isPlayingOrStarting ? "pause.circle.fill" : "play.circle.fill")
                     .font(.system(size: 64))
             }
-            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-            .disabled(player.state == .loading)
+            .accessibilityLabel(player.isPlayingOrStarting ? "Pause" : "Play")
             Button {
                 player.skipForward()
             } label: {
@@ -279,6 +282,7 @@ struct BookChapterRow: View {
                 row(isCurrent: isCurrent)
             }
             .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+            .accessibilityAddTraits(isCurrent ? .isSelected : [])
             .accessibilityHint("Plays from this Chapter")
         } else {
             row(isCurrent: false)

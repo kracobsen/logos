@@ -2,11 +2,11 @@ import Domain
 import Store
 
 extension PlaybackStop.Reason {
-    /// Whether this stop ends the Book's listening session. A pause (the listener's, an interruption, a lost route, a media-services reset) keeps it open (playing again within
-    /// ``ListeningSessions/maxPause`` continues it); a Sleep Timer stop, a Book switch and the end of the Book end it.
+    /// Whether this stop ends the Book's listening session. A pause (the listener's, an interruption, a lost route, a
+    /// media-services reset) keeps it open: playing again within ``ListeningSessions/maxPause`` continues it. A Sleep
+    /// Timer stop, a Book switch, the end of the Book, its Download going away and a failure end it.
     public var endsListeningSession: Bool {
         switch self {
-        // System pauses are pauses: the session stays open, and resuming within 10 minutes continues it.
         case .paused, .interrupted, .routeLost, .mediaServicesReset: false
         case .sleepTimer, .endOfBook, .switchedBook, .stopped, .failed: true
         }
