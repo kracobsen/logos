@@ -52,6 +52,12 @@ public final class FakeServer: ServerAPI {
         case syncSessions(URL, sessions: [OutboxSession], device: ClientDevice, accessToken: String)
         /// `PATCH /api/me/progress/:libraryItemId` with a Finished change.
         case updateFinished(URL, change: FinishedChange, duration: Double, accessToken: String)
+        case playlists(URL, libraryID: String, accessToken: String)
+        /// `GET /api/playlists/:id`, with the `If-None-Match` sent.
+        case playlist(URL, id: String, etag: String?, accessToken: String)
+        case createPlaylist(URL, name: String, libraryID: String, accessToken: String)
+        case addToPlaylist(URL, id: String, bookIDs: [String], accessToken: String)
+        case removeFromPlaylist(URL, id: String, bookIDs: [String], accessToken: String)
         /// A background file transfer being answered (``FakeFileTransfers``).
         case file(URL, bookID: String, ino: String, accessToken: String, resuming: Bool)
     }
@@ -61,7 +67,7 @@ public final class FakeServer: ServerAPI {
     /// The message of the `unreachable` error for requests ``isReachable`` turns away.
     public static let unreachableMessage = "The fake Server is unreachable"
 
-    private struct State {
+    struct State {
         var version: String
         var authMethods: [String]
         var accounts: [Account]
@@ -71,6 +77,8 @@ public final class FakeServer: ServerAPI {
         var progress: [FetchedProgress] = []
         var covers: [String: Data] = [:]
         var sessions: [String: ListeningSession] = [:]
+        var playlists: [Playlist] = []
+        var createdPlaylists = 0
         var stampsFirstProgressWithServerTime = false
         var requests: [Request] = []
         var isReachable: @Sendable (Request) -> Bool = { _ in true }
@@ -82,10 +90,10 @@ public final class FakeServer: ServerAPI {
 
     /// Where the Server answers. Requests to any other URL fail as unreachable.
     public let address: URL
-    private let clock: any Clock
+    let clock: any Clock
     private let accessTokenLifetime: Duration
     private let refreshTokenLifetime: Duration
-    private let state: Mutex<State>
+    let state: Mutex<State>
     private let fileTransfers = Mutex<FakeFileTransfers?>(nil)
 
     /// This Server's background file transfers.
@@ -137,10 +145,17 @@ public final class FakeServer: ServerAPI {
         set { state.withLock { $0.libraries = newValue } }
     }
 
-    /// The Books in every book Library the Server lists. Default: none.
+    /// The Books in every book Library the Server lists. Default: none. One left out of a new value is deleted from
+    /// the Server, so it leaves its playlists too.
     public var books: [ListedBook] {
         get { state.withLock { $0.books } }
-        set { state.withLock { $0.books = newValue } }
+        set {
+            state.withLock { state in
+                let deleted = Set(state.books.map(\.id)).subtracting(newValue.map(\.id))
+                state.books = newValue
+                Self.takeOffPlaylists(deleted, in: &state)
+            }
+        }
     }
 
     /// Full data for listed Books, served by the `bookData` calls. A listed Book without an entry here gets its list
@@ -401,7 +416,7 @@ public final class FakeServer: ServerAPI {
             ?? BookData(book: listed, chapters: [], tracks: [], series: [])
     }
 
-    private func receive(_ request: Request, at server: URL) async throws(ServerAPIError) {
+    func receive(_ request: Request, at server: URL) async throws(ServerAPIError) {
         let (hook, reachable) = state.withLock { state in
             state.requests.append(request)
             return (state.hook, state.isReachable(request))
@@ -410,7 +425,7 @@ public final class FakeServer: ServerAPI {
         try await hook?(request)
     }
 
-    private func authenticate(_ accessToken: String, in state: State) throws(ServerAPIError) {
+    func authenticate(_ accessToken: String, in state: State) throws(ServerAPIError) {
         guard
             state.accessTokens[accessToken] != nil,
             let expiry = TokenPair.expiry(of: accessToken), expiry > clock.now

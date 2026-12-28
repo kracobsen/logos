@@ -208,7 +208,7 @@ enum Responses {
         }
     }
 
-    private static func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws(ServerAPIError) -> T {
+    static func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws(ServerAPIError) -> T {
         do {
             return try JSONDecoder().decode(type, from: data)
         } catch {

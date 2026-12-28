@@ -80,7 +80,56 @@ public struct AudiobookshelfClient: ServerAPI {
         _ = try await send(Requests.updateFinished(change, duration: duration, on: server, accessToken: accessToken))
     }
 
+    public func playlists(inLibrary libraryID: String, on server: URL, accessToken: String)
+        async throws(ServerAPIError) -> [ServerPlaylist]
+    {
+        try Responses.playlists(
+            await send(Requests.playlists(inLibrary: libraryID, on: server, accessToken: accessToken)))
+    }
+
+    public func playlist(_ id: String, etag: String?, on server: URL, accessToken: String)
+        async throws(ServerAPIError) -> ServerPlaylist?
+    {
+        let (data, response) = try await answer(
+            to: Requests.playlist(id, etag: etag, on: server, accessToken: accessToken), allowsNotModified: true)
+        return response.statusCode == 304 ? nil : try Responses.playlist(data, etag: response.etag)
+    }
+
+    public func createPlaylist(named name: String, inLibrary libraryID: String, on server: URL, accessToken: String)
+        async throws(ServerAPIError) -> ServerPlaylist
+    {
+        try await changedPlaylist(
+            Requests.createPlaylist(named: name, inLibrary: libraryID, on: server, accessToken: accessToken))
+    }
+
+    public func addToPlaylist(_ id: String, bookIDs: [String], on server: URL, accessToken: String)
+        async throws(ServerAPIError) -> ServerPlaylist
+    {
+        try await changedPlaylist(
+            Requests.addToPlaylist(id, bookIDs: bookIDs, on: server, accessToken: accessToken))
+    }
+
+    public func removeFromPlaylist(_ id: String, bookIDs: [String], on server: URL, accessToken: String)
+        async throws(ServerAPIError) -> ServerPlaylist
+    {
+        try await changedPlaylist(
+            Requests.removeFromPlaylist(id, bookIDs: bookIDs, on: server, accessToken: accessToken))
+    }
+
+    /// Every playlist change answers with the whole playlist.
+    private func changedPlaylist(_ request: URLRequest) async throws(ServerAPIError) -> ServerPlaylist {
+        let (data, response) = try await answer(to: request)
+        return try Responses.playlist(data, etag: response.etag)
+    }
+
     private func send(_ request: URLRequest) async throws(ServerAPIError) -> Data {
+        try await answer(to: request).data
+    }
+
+    /// - Parameter allowsNotModified: a 304 is an answer too, not an error.
+    private func answer(to request: URLRequest, allowsNotModified: Bool = false) async throws(ServerAPIError)
+        -> (data: Data, response: HTTPURLResponse)
+    {
         // Paths only: never log the host, tokens or bodies.
         let endpoint = "\(request.httpMethod ?? "GET") \(request.url?.path() ?? "")"
         let data: Data
@@ -93,10 +142,15 @@ public struct AudiobookshelfClient: ServerAPI {
             throw .unreachable(reason)
         }
         guard let http = response as? HTTPURLResponse else { throw .unreadableResponse }
+        if allowsNotModified, http.statusCode == 304 { return (data, http) }
         if let error = Responses.error(forStatusCode: http.statusCode) {
             log.info("\(endpoint, privacy: .public) returned \(http.statusCode)")
             throw error
         }
-        return data
+        return (data, http)
     }
+}
+
+extension HTTPURLResponse {
+    fileprivate var etag: String? { value(forHTTPHeaderField: "ETag") }
 }

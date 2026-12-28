@@ -56,6 +56,32 @@ public protocol ServerAPI: Sendable {
     /// the Server: it takes the change whatever it has. A Book the Server doesn't have is `unexpectedStatus(404)`.
     func updateFinished(_ change: FinishedChange, duration: Double, on server: URL, accessToken: String)
         async throws(ServerAPIError)
+
+    /// `GET /api/libraries/:id/playlists`: the signed-in user's playlists in the Library, with their Books. They
+    /// come without an `ETag`.
+    func playlists(inLibrary libraryID: String, on server: URL, accessToken: String) async throws(ServerAPIError)
+        -> [ServerPlaylist]
+
+    /// `GET /api/playlists/:id`: one playlist, or `nil` if it's still what `etag` stands for (304). One that's gone
+    /// is `unexpectedStatus(404)`. A playlist that can't be read as a whole is `unreadableResponse`.
+    func playlist(_ id: String, etag: String?, on server: URL, accessToken: String) async throws(ServerAPIError)
+        -> ServerPlaylist?
+
+    /// `POST /api/playlists`: a new, empty playlist. Not safe to repeat: a second one with the same name is made.
+    func createPlaylist(named name: String, inLibrary libraryID: String, on server: URL, accessToken: String)
+        async throws(ServerAPIError) -> ServerPlaylist
+
+    /// `POST /api/playlists/:id/batch/add`: puts the Books last, in this order (`bookIDs` must not be empty), and
+    /// returns the whole playlist. Books already on it are skipped. If the Server doesn't have one of them, none are
+    /// added: `unexpectedStatus(400)`. A playlist that's gone is `unexpectedStatus(404)`.
+    func addToPlaylist(_ id: String, bookIDs: [String], on server: URL, accessToken: String)
+        async throws(ServerAPIError) -> ServerPlaylist
+
+    /// `POST /api/playlists/:id/batch/remove`: takes the Books off (`bookIDs` must not be empty) and returns the
+    /// whole playlist. Books that aren't on it are skipped. The Server deletes a playlist with its last Book, and
+    /// still answers with it, empty. A playlist that's gone is `unexpectedStatus(404)`.
+    func removeFromPlaylist(_ id: String, bookIDs: [String], on server: URL, accessToken: String)
+        async throws(ServerAPIError) -> ServerPlaylist
 }
 
 /// Why a Server call failed.
