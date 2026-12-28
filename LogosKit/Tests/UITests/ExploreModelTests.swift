@@ -388,12 +388,43 @@ struct ExploreModelTests {
         let model = await prepared()
         let showing = onScreen(model)
         defer { showing.cancel() }
+        await eventually { model.content == .noBooksYet }
         #expect(model.content == .noBooksYet)
 
         try store([book("a")])
         await eventually { model.content == .cards }
 
         #expect(model.top?.id == "a")
+    }
+
+    @Test("“No Books yet” never shows over Books that came in while the listener was in another tab")
+    func filledMeanwhile() async throws {
+        let model = await prepared()  // just signed in: the first sync has only begun
+        try store([book("a")])
+        #expect(model.content == .preparing)
+        let first = onScreen(model)
+        await eventually { model.content != .preparing }
+        #expect(model.content == .cards)
+        first.cancel()
+        await first.value
+    }
+
+    @Test("Nor when it was right the last time Explore was open")
+    func filledBetweenVisits() async throws {
+        let model = await prepared()
+        let first = onScreen(model)
+        await eventually { model.content == .noBooksYet }
+        #expect(model.content == .noBooksYet)
+        first.cancel()
+        await first.value
+
+        try store([book("a")])
+        #expect(model.content == .preparing)
+        let second = onScreen(model)
+        defer { second.cancel() }
+        await eventually { model.content != .preparing }
+
+        #expect(model.content == .cards)
     }
 
     // MARK: Launch

@@ -26,6 +26,8 @@ public final class ExploreModel {
     private var loaded: [String: ExploreCard] = [:]
     /// How many ``follow()`` calls are running: a new one can start before the last one has ended.
     @ObservationIgnored private var following = 0
+    /// The Library has been read since the listener opened Explore.
+    private var isUpToDate = false
     /// Counts what the listener did to the deck, to tell which offers were read before it.
     @ObservationIgnored private var changes = 0
     @ObservationIgnored private var generator = SystemRandomNumberGenerator()
@@ -48,7 +50,9 @@ public final class ExploreModel {
     public var content: Content {
         guard let offer = deck.offer else { return .preparing }
         if deck.top != nil { return top == nil ? .preparing : .cards }
-        return offer.isLibraryEmpty ? .noBooksYet : .noBooksLeft
+        guard offer.isLibraryEmpty else { return .noBooksLeft }
+        // The first sync may have filled the Library since: that has to be read before saying there's nothing in it.
+        return isUpToDate ? .noBooksYet : .preparing
     }
 
     /// The card on top, or `nil` when there is none (or its details are still being read).
@@ -100,6 +104,7 @@ public final class ExploreModel {
                     guard changes == started else { break }
                     deck.update(with: offer, keepsTop: !isOpening, using: &generator)
                     isOpening = false
+                    isUpToDate = true
                     await getReady(rereading: true)
                 }
             } catch {
@@ -108,6 +113,7 @@ public final class ExploreModel {
             }
         }
         following -= 1
+        if following == 0 { isUpToDate = false }
         await getReady()
     }
 
