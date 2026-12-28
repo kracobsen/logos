@@ -6,7 +6,7 @@ Research for [#77](https://github.com/kracobsen/logos/issues/77). Question: what
 
 **Server versions.** Nothing here differs between v2.36.0 and v2.37.1. `PlaylistController`, `CollectionController`, `MeController`, `UserController`, `ApiRouter`, `ApiCacheManager`, `PlaybackSessionManager` and the `Playlist*`, `Collection*`, `User` and `MediaProgress` models are byte-identical in the two tags, and both lock the same Sequelize and Express versions. Some of the other files cited did change, but not in the lines cited.
 
-Links use `S/` for `https://github.com/advplyr/audiobookshelf/blob/v2.37.1/`. Vocabulary follows `GLOSSARY.md`. The Server calls a Book a "library item", and every id sent below is the **library item id**.
+Links use `S/` for `https://github.com/advplyr/audiobookshelf/blob/v2.37.1/`. Vocabulary follows `GLOSSARY.md`. The Server calls a Book a "library item", and wherever a Book is named below, its id is the **library item id**.
 
 ---
 
