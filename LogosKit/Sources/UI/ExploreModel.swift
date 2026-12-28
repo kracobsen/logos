@@ -179,7 +179,13 @@ public final class ExploreModel {
     @discardableResult
     public func give(_ answer: ExploreAnswer, to bookID: String) -> Bool {
         guard deck.top == bookID else { return false }
-        guard let given = write(answer, to: bookID) else {
+        var written: GivenAnswer?
+        do {
+            written = try set(answer, to: true, bookID: bookID) { $0?.isUnanswered == true }
+        } catch {
+            log.error("Couldn't answer a card: \(String(describing: error), privacy: .public)")
+        }
+        guard let given = written else {
             deck.moveOn()
             deckChanged()
             return false
@@ -189,38 +195,27 @@ public final class ExploreModel {
         return true
     }
 
-    /// Writes the answer, unless the Book has one already. Returns what was written.
-    private func write(_ answer: ExploreAnswer, to bookID: String) -> GivenAnswer? {
-        let isUnanswered: ExploreBook.Check = { $0?.isUnanswered == true }
-        do {
-            switch answer {
-            case .wantToListen:
-                guard try database.setWantToListen(true, forBook: bookID, at: clock.now, if: isUnanswered) else {
-                    return nil
+    /// Writes the answer, or takes it back, if `check` holds for the Book. Returns the answer with what was written, or
+    /// `nil` if nothing was.
+    private func set(
+        _ answer: ExploreAnswer, to isGiven: Bool, bookID: String, if check: @escaping ExploreBook.Check
+    ) throws -> GivenAnswer? {
+        switch answer {
+        case .wantToListen:
+            guard try database.setWantToListen(isGiven, forBook: bookID, at: clock.now, if: check) else { return nil }
+        case .alreadyListened:
+            // Through the player, as in Book detail: it may have the Book loaded.
+            let progress =
+                if let player {
+                    player.setFinished(isGiven, bookID: bookID, if: check)
+                } else {
+                    try database.setFinished(isGiven, ofBook: bookID, at: clock.now, if: check)
                 }
-            case .alreadyListened:
-                guard let progress = try setFinished(true, bookID: bookID, if: isUnanswered) else { return nil }
-                return GivenAnswer(answer, bookID: bookID, progress: progress)
-            case .notNow:
-                guard try database.setNotNow(true, forBook: bookID, if: isUnanswered) else { return nil }
-            }
-            return GivenAnswer(answer, bookID: bookID)
-        } catch {
-            log.error("Couldn't answer a card: \(String(describing: error), privacy: .public)")
-            return nil
+            return progress.map { GivenAnswer(answer, bookID: bookID, progress: $0) }
+        case .notNow:
+            guard try database.setNotNow(isGiven, forBook: bookID, if: check) else { return nil }
         }
-    }
-
-    /// Through the player, as in Book detail: it may have the Book loaded. Returns the Book's new progress, or `nil` if
-    /// `check` didn't hold.
-    private func setFinished(
-        _ finished: Bool, bookID: String, if check: @escaping ExploreBook.Check
-    ) throws -> BookProgress? {
-        if let player {
-            player.setFinished(finished, bookID: bookID, if: check)
-        } else {
-            try database.setFinished(finished, ofBook: bookID, at: clock.now, if: check)
-        }
+        return GivenAnswer(answer, bookID: bookID)
     }
 
     // MARK: Reset
@@ -256,24 +251,15 @@ public final class ExploreModel {
     public func undo() -> GivenAnswer? {
         defer { deckChanged() }
         while let last = deck.answers.last {
-            // The deck can be behind, so the Store looks again: a Book that's being played by now keeps its position.
-            let holds: ExploreBook.Check = { last.holds(for: $0) }
-            let isUndone: Bool
             do {
-                isUndone =
-                    switch last.answer {
-                    case .wantToListen:
-                        try database.setWantToListen(false, forBook: last.bookID, at: clock.now, if: holds)
-                    case .alreadyListened: try setFinished(false, bookID: last.bookID, if: holds) != nil
-                    case .notNow: try database.setNotNow(false, forBook: last.bookID, if: holds)
-                    }
+                // The deck can be behind, so the Store looks again: a Book that's being played by now keeps its position.
+                guard try set(last.answer, to: false, bookID: last.bookID, if: { last.holds(for: $0) }) != nil else {
+                    deck.dropLastAnswer()
+                    continue
+                }
             } catch {
                 log.error("Couldn't undo an answer: \(String(describing: error), privacy: .public)")
                 return nil
-            }
-            guard isUndone else {
-                deck.dropLastAnswer()
-                continue
             }
             deck.undoLastAnswer()
             return last
