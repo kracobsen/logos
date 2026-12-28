@@ -71,9 +71,7 @@ public actor SessionOutbox {
         }
         let task = Task { await drain() }
         running = task
-        let outcome = await task.value
-        running = nil
-        return outcome
+        return await task.value
     }
 
     /// Sends every ``sendInterval`` while a Book plays, until cancelled.
@@ -96,6 +94,9 @@ public actor SessionOutbox {
             outcome = await run()
             log.info("Outbox send: \(String(describing: outcome), privacy: .public)")
         } while sendsAgain
+        // Here, with nothing awaited since the check above: a send asked for from now on starts a new run instead of
+        // joining this one, which wouldn't go round again.
+        running = nil
         return outcome
     }
 

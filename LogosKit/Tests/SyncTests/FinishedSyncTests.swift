@@ -224,4 +224,20 @@ struct FinishedSyncTests {
         #expect(fixture.serverProgress("a")?.position == 165)
         #expect(try fixture.database.progress(ofBook: "a")?.position == 165)
     }
+
+    @Test("A change made just before the sender starts following them is sent too")
+    func sendsEarlierChange() async throws {
+        let fixture = try await SignedInFixture()
+        try fixture.haveBooks(["a"])
+        try fixture.database.setFinished(true, ofBook: "a", at: fixture.roundedNow)
+
+        let outbox = fixture.outbox()
+        let following = Task { await outbox.sendOnFinishedChanges() }
+        defer { following.cancel() }
+
+        for _ in 0..<500 where try !fixture.database.pendingFinishedChanges().isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(try fixture.database.pendingFinishedChanges().isEmpty)
+    }
 }

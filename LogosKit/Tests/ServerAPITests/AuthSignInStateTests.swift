@@ -133,4 +133,43 @@ struct AuthSignInStateTests {
 
         #expect(server.requests.last == .logOut(server.address, refreshToken: rotated.refreshToken))
     }
+
+    @Test("A call waiting for an ahead-of-time refresh when signing out doesn't reach the Server any more")
+    func signOutDuringRefresh() async throws {
+        _ = try await signedIn()
+        await clock.advance(by: .seconds(3600 - 60))
+        let gate = Gate()
+        server.beforeHandling { request throws(ServerAPIError) in
+            if case .refresh = request { await gate.wait() }
+        }
+        let auth = auth()
+        let waiting = Task { try await call(auth) }
+        while !server.requests.contains(where: { if case .refresh = $0 { true } else { false } }) { await Task.yield() }
+
+        await auth.signOut()
+        await gate.open()
+
+        await #expect(throws: AuthError.needsSignIn) { try await waiting.value }
+        #expect(!server.requests.contains { if case .libraries = $0 { true } else { false } })
+    }
+
+    @Test("Signing out clears the stored pair and credentials before it waits for the Server")
+    func signOutClearsFirst() async throws {
+        _ = try await signedIn()
+        try tokens.saveCredentials(
+            SignInCredentials(username: "listener", password: "listenerpass", userID: "user-fixture"))
+        let gate = Gate()
+        server.beforeHandling { request throws(ServerAPIError) in
+            if case .logOut = request { await gate.wait() }
+        }
+        let auth = auth()
+        let signingOut = Task { await auth.signOut() }
+        while !server.requests.contains(where: { if case .logOut = $0 { true } else { false } }) { await Task.yield() }
+
+        #expect(try tokens.load() == nil)
+        #expect(try tokens.loadCredentials() == nil)
+
+        await gate.open()
+        await signingOut.value
+    }
 }

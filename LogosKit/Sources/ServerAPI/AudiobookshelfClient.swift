@@ -137,7 +137,7 @@ public struct AudiobookshelfClient: ServerAPI {
         do {
             (data, response) = try await session.data(for: request)
         } catch {
-            let reason = error.localizedDescription
+            let reason = error.loggableReason
             log.info("\(endpoint, privacy: .public) failed: \(reason, privacy: .public)")
             throw .unreachable(reason)
         }
@@ -148,6 +148,15 @@ public struct AudiobookshelfClient: ServerAPI {
             throw error
         }
         return (data, http)
+    }
+}
+
+extension Error {
+    /// The error's domain and code ("NSURLErrorDomain -1202"), for the log. Its description can name the host (a
+    /// certificate error's does), and the host is never logged.
+    var loggableReason: String {
+        let error = self as NSError
+        return "\(error.domain) \(error.code)"
     }
 }
 
