@@ -36,6 +36,14 @@ _Avoid_: Continue listening, currently reading, started
 A Book that has been listened to its end (playback reached, or was left within the last 30 seconds of, its last Chapter) or marked as such by hand; playing it again starts from the beginning and makes it no longer Finished.
 _Avoid_: Completed, done, read
 
+**Want to Listen**:
+The listener's one list of Books they've picked to listen to later, kept on the Server so other clients show it too. Being on it doesn't download a Book, and a Book leaves it on becoming In Progress or Finished; one that's already Finished can be put on it to hear again.
+_Avoid_: Wishlist, up next, queue, playlist, collection
+
+**Not Now**:
+The listener's answer that sets a Book aside while looking for the next one, so it isn't offered again until they reset; putting the Book on Want to Listen clears it. It is known only to this device and changes nothing else about the Book.
+_Avoid_: Maybe, skipped, dismissed, not interested
+
 **Chapter**:
 A named section of a Book, as the Server reports it; a Book the Server reports no Chapters for is a single Chapter. The unit the Sleep Timer counts.
 _Avoid_: Track, file, part
