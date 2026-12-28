@@ -10,14 +10,14 @@ The workflow's configuration lives in App Store Connect, not in the repo. It is 
 |---|---|
 | Name | Default |
 | Start condition | Manual Start, limited to the branch `main` |
-| Environment | Xcode 27.0 (pinned, to match GitHub Actions) |
+| Environment | Latest Release Xcode (GitHub Actions pins 27.0; the first cloud build, on 27.0, failed before any action ran) |
 | Action | Archive: iOS, scheme `Logos`, configuration Release |
 | Post-action | TestFlight Internal Testing to the group "Owner" |
 | Post-action | Notify: email on failure ("All"), success "Don't notify" |
 
 The repo side needs nothing beyond what's committed: the team and bundle prefix in `Config/Base.xcconfig` (bundle ID `no.kracobsen.logos`), `ITSAppUsesNonExemptEncryption = NO` in `Config/Info.plist` (the app's only encryption is HTTPS), and the shared `Logos` scheme. There are no `ci_scripts/`. Signing uses cloud-managed certificates.
 
-If you change the workflow in App Store Connect, update this table. Whether Xcode Cloud offers Xcode 27.0, and whether it finds `LogosKit/Package.resolved` where it is, is settled by the first cloud build ([#73](https://github.com/kracobsen/logos/issues/73)).
+If you change the workflow in App Store Connect, update this table. The first cloud build, on Xcode 27.0, failed before any action ran, with no issues or logs; on the latest Release Xcode the same commit archived and reached TestFlight, `LogosKit/Package.resolved` included ([#73](https://github.com/kracobsen/logos/issues/73)). If a cloud build fails with no actions, check the workflow's Xcode version first.
 
 ## How to release
 
