@@ -107,3 +107,17 @@ public struct InProgressRow: Sendable, Hashable, Identifiable {
         self.isNotOnServer = isNotOnServer
     }
 }
+
+/// What the In Progress tab shows, read in one go: a Book that's started moves from the one list to the other without
+/// ever being in both, or in neither.
+public struct InProgressLists: Sendable, Hashable {
+    /// Started, unfinished Books, most recently changed first.
+    public let inProgress: [InProgressRow]
+    /// Want to Listen, newest first.
+    public let wantToListen: [WantToListenRow]
+
+    public init(inProgress: [InProgressRow] = [], wantToListen: [WantToListenRow] = []) {
+        self.inProgress = inProgress
+        self.wantToListen = wantToListen
+    }
+}
