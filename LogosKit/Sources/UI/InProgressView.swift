@@ -102,7 +102,7 @@ struct WantToListenRowView: View {
                         Text(row.authorName)
                     }
                     if row.duration > 0 {
-                        Text(hoursAndMinutes(row.duration))
+                        Text(hoursAndMinutesText(row.duration))
                             .monospacedDigit()
                     }
                 }
@@ -177,24 +177,4 @@ struct BookProgressSection: View {
         .foregroundStyle(.secondary)
         .task { await model.observe() }
     }
-}
-
-/// "1 hr, 5 min left (43 min)": the time left with the wall-clock time playing it takes at `speed` in parentheses,
-/// or the time left alone where the speed doesn't change it.
-func timeLeftText(_ seconds: TimeInterval, speed: Double) -> String {
-    let left = timeLeftText(seconds)
-    guard speed > 0, speed.isFinite else { return left }
-    let atSpeed = hoursAndMinutes(seconds / speed)
-    return atSpeed == hoursAndMinutes(seconds) ? left : "\(left) (\(atSpeed))"
-}
-
-/// "1 hr, 5 min left", at 1×.
-func timeLeftText(_ seconds: TimeInterval) -> String {
-    "\(hoursAndMinutes(seconds)) left"
-}
-
-/// "1 hr, 5 min".
-private func hoursAndMinutes(_ seconds: TimeInterval) -> String {
-    Duration.seconds(seconds.rounded())
-        .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 2))
 }

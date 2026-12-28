@@ -32,13 +32,13 @@ nonisolated public struct ExploreCard: Sendable, Hashable, Identifiable {
         title = book.title
         author = book.authorName
         series = book.series.map(\.label).joined(separator: ", ")
-        duration = book.duration > 0 ? BookDetailModel.duration(book.duration) : ""
+        duration = book.duration > 0 ? durationText(book.duration) : ""
         narrator = book.narratorName
         year = book.publishedYear ?? ""
         genres = book.genres.joined(separator: ", ")
         description = book.description.map(plainText(fromHTML:)) ?? ""
         descriptionLine = description.split(whereSeparator: \.isNewline).joined(separator: " ")
-        spoken = [title, author, series, book.duration > 0 ? BookDetailModel.spokenDuration(book.duration) : ""]
+        spoken = [title, author, series, book.duration > 0 ? spokenDurationText(book.duration) : ""]
             .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
