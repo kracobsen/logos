@@ -5,7 +5,7 @@ import UIKit
 ///
 /// Decoding happens off the main thread (``CoverImages``); a cover already decoded at this size shows in the first
 /// frame. Reads ``CoverImages`` from the environment; without one it's just the placeholder. Use it in rows
-/// (`side: 48`) and on Book detail (`side: 240` or so; the file is ~600 px, so detail shows it at full size).
+/// (`side: 48`), on Book detail (`side: 240` or so) and on the player sheet (`side: 300`, all 900 px of the file at 3×).
 struct CoverView: View {
     let bookID: String
     /// The width and height in points.
