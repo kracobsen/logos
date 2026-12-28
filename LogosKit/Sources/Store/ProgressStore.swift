@@ -111,11 +111,6 @@ extension AppDatabase {
         try pool.read(Self.fetchInProgressRows)
     }
 
-    /// The In Progress rows now, then again after each change.
-    public func inProgressRowUpdates() -> AsyncThrowingStream<[InProgressRow], any Error> {
-        observe(Self.fetchInProgressRows)
-    }
-
     static func fetchProgress(_ db: Database, bookID: String) throws -> BookProgress? {
         try ProgressRecord.fetchOne(db, key: bookID)?.progress
     }

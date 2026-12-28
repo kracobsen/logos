@@ -26,6 +26,7 @@ public final class BookDetailModel {
     public private(set) var isFetching = false
     /// Not started, how far in, or Finished.
     public let progress: BookProgressModel
+    public private(set) var isOnWantToListen = false
 
     public let bookID: String
     let database: AppDatabase
@@ -38,6 +39,7 @@ public final class BookDetailModel {
         var detail: BookDetail?
         do {
             detail = try database.bookDetail(id: bookID)
+            isOnWantToListen = try database.isOnWantToListen(bookID)
         } catch {
             log.error("Couldn't read the Book: \(String(describing: error), privacy: .public)")
         }
@@ -73,8 +75,24 @@ public final class BookDetailModel {
         return text.isEmpty ? nil : text
     }
 
-    /// Follows the Book in the database until cancelled.
+    /// Follows the Book in the database, and whether it's on Want to Listen, until cancelled.
     public func observe() async {
+        async let detail: Void = observeDetail()
+        async let wantToListen: Void = observeWantToListen()
+        _ = await (detail, wantToListen)
+    }
+
+    private func observeWantToListen() async {
+        do {
+            for try await isOn in database.isOnWantToListenUpdates(ofBook: bookID) {
+                isOnWantToListen = isOn
+            }
+        } catch {
+            log.error("Stopped observing Want to Listen: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    private func observeDetail() async {
         do {
             for try await detail in database.bookDetailUpdates(id: bookID) {
                 self.detail = detail

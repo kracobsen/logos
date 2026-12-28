@@ -44,7 +44,7 @@ struct InProgressModelTests {
         try save("newer", at: 10, minutesAgo: 1)
         try save("done", at: 3600, minutesAgo: 0, finished: true)
 
-        let model = InProgressModel(database: database)
+        let model = InProgressModel(database: database, clock: TestClock(now: now))
 
         #expect(model.rows.map(\.title) == ["Newer", "Older"])
     }
@@ -72,7 +72,7 @@ struct InProgressModelTests {
     func follows() async throws {
         try save("older", at: 10, minutesAgo: 60)
         try save("newer", at: 10, minutesAgo: 1)
-        let model = InProgressModel(database: database)
+        let model = InProgressModel(database: database, clock: TestClock(now: now))
         let observing = Task { await model.observe() }
         defer { observing.cancel() }
 

@@ -56,9 +56,14 @@ public struct SystemBackgroundTasks: BackgroundTasks {
 /// when playing stops (pause, Sleep Timer, end of Book, a switch, a stop) and on going to the background (both
 /// with a short background task), on returning to the foreground, and when the network comes back.
 ///
+/// It runs Want to Listen's triggers too: a minute after a change, on going to the background and when the network
+/// comes back. (On launch and on returning to the foreground, `LibrarySync` sends them.) The list goes beside the
+/// outbox, never before it, so a problem with the list doesn't hold up listening.
+///
 /// Sends are fire-and-forget: playback never waits for them, and failures wait for the next trigger.
 public final class ListeningReporter {
     private let outbox: SessionOutbox
+    private let wantToListen: WantToListenSync
     private let player: Player?
     private let connectivity: (any ConnectivityMonitor)?
     private let backgroundTasks: any BackgroundTasks
@@ -68,11 +73,13 @@ public final class ListeningReporter {
     ///   - connectivity: for sending when the network comes back. Without it, that trigger doesn't run.
     public init(
         outbox: SessionOutbox,
+        wantToListen: WantToListenSync,
         player: Player?,
         connectivity: (any ConnectivityMonitor)? = SystemConnectivityMonitor(),
         backgroundTasks: any BackgroundTasks = SystemBackgroundTasks()
     ) {
         self.outbox = outbox
+        self.wantToListen = wantToListen
         self.player = player
         self.connectivity = connectivity
         self.backgroundTasks = backgroundTasks
@@ -80,13 +87,14 @@ public final class ListeningReporter {
 
     /// Sends now (the launch trigger), then follows the other triggers until cancelled.
     public func run() async {
-        let outbox = outbox
+        let (outbox, wantToListen) = (outbox, wantToListen)
         // Subscribed before anything else runs, so no stop is missed while the triggers start.
         let stops = player?.stops()
         await withDiscardingTaskGroup { group in
             group.addTask { await outbox.send() }
             group.addTask { await outbox.sendWhilePlaying() }
             group.addTask { await outbox.sendOnFinishedChanges() }
+            group.addTask { await wantToListen.sendOnChanges() }
             group.addTask { await self.sendOnStops(stops) }
             group.addTask { await self.sendWhenConnected() }
         }
@@ -100,7 +108,7 @@ public final class ListeningReporter {
 
     /// The app is going to the background: sends with a short background task.
     public func enteredBackground() {
-        sendInBackgroundTask()
+        sendInBackgroundTask(withWantToListen: true)
     }
 
     private func sendOnStops(_ stops: AsyncStream<PlaybackStop>?) async {
@@ -116,15 +124,19 @@ public final class ListeningReporter {
         for await connected in connectivity.connectedUpdates() {
             defer { wasConnected = connected }
             guard connected, wasConnected == false else { continue }
+            let wantToListen = wantToListen
+            Task { await wantToListen.send() }
             await outbox.send()
         }
     }
 
-    private func sendInBackgroundTask() {
+    private func sendInBackgroundTask(withWantToListen: Bool = false) {
         let end = backgroundTasks.begin("Send listening")
-        let outbox = outbox
+        let (outbox, wantToListen) = (outbox, wantToListen)
         Task {
+            async let list = withWantToListen ? wantToListen.send() : .nothingToSend
             await outbox.send()
+            _ = await list
             end()
         }
     }

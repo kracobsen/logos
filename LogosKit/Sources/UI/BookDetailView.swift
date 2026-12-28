@@ -27,7 +27,7 @@ final class BookOpener {
 }
 
 /// Book detail: cover space, title, author, Series links, "duration · Chapters · size", the primary button with
-/// the Finished and Remove Download icons beside it, the description and the Chapter list. Everything comes from the Store, so it opens at once; a Book whose data hasn't arrived yet is
+/// the Finished, Want to Listen and Remove Download icons beside it, the description and the Chapter list. Everything comes from the Store, so it opens at once; a Book whose data hasn't arrived yet is
 /// fetched right away.
 struct BookDetailView: View {
     @State private var model: BookDetailModel
@@ -71,6 +71,7 @@ struct BookDetailView: View {
                         DownloadButton(bookID: detail.id, size: detail.size, resumes: model.progress.status.isStarted)
                     }
                     FinishedButton(model: model)
+                    WantToListenButton(model: model)
                     RemoveDownloadButton(detail: detail)
                 }
                 .listRowSeparator(.hidden)
