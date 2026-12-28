@@ -142,9 +142,13 @@ public struct SeriesContinue: Sendable, Hashable {
     /// order. The furthest-along started Book is itself the target while it's unfinished; with nothing started it's
     /// the first unfinished Book. `nil` when everything from there on is Finished (no button).
     public static func target(in books: [SeriesBook]) -> SeriesContinue? {
-        let ordered = books.inReadingOrder()
-        let from = ordered.lastIndex(where: \.isStarted) ?? ordered.startIndex
-        guard let book = ordered[from...].first(where: { !$0.isFinished }) else { return nil }
+        target(inReadingOrder: books.inReadingOrder())
+    }
+
+    /// The target in Books already in reading order. With `listenedTo`, what it becomes once that Book is Finished.
+    static func target(inReadingOrder books: [SeriesBook], listenedTo id: String? = nil) -> SeriesContinue? {
+        let from = books.lastIndex { $0.isStarted || $0.id == id } ?? books.startIndex
+        guard let book = books[from...].first(where: { !$0.isFinished && $0.id != id }) else { return nil }
         return SeriesContinue(book: book, action: book.isDownloaded ? .play : .download)
     }
 
