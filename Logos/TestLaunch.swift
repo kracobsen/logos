@@ -13,17 +13,18 @@
     /// - `LOGOS_TEST_LAUNCH=signedOut`: signed out, with fresh, empty data on every launch and tokens in memory, and
     ///   sign-in allows plain HTTP to a loopback Server (the local Docker Server of `scripts/ui-test.sh`).
     /// - `LOGOS_TEST_LAUNCH=library940` or `library3000` (any `library<count>`): signed in to an offline fake Server
-    ///   with a generated ``FixtureLibrary`` of that many Books: Book data, covers, progress and a few downloaded
-    ///   Books with real (silent) audio, everything already synced. The data is made on the first such launch and
-    ///   kept for later ones, so cold launches measure the app, not the seeding; `LOGOS_TEST_LAUNCH_RESET=1` makes
-    ///   it again. Syncs run against the fake Server, which serves the same Library (a sync with no changes).
+    ///   with a generated ``FixtureLibrary`` of that many Books: Book data, covers, progress, Want to Listen and a few
+    ///   downloaded Books with real (silent) audio, everything already synced. The data is made on the first such
+    ///   launch and kept for later ones, so cold launches measure the app, not the seeding;
+    ///   `LOGOS_TEST_LAUNCH_RESET=1` makes it again. Syncs run against the fake Server, which serves the same Library
+    ///   (a sync with no changes).
     ///
     /// Test data lives in its own folder in Application Support, apart from the app's real data.
     enum TestLaunch {
         static let modeKey = "LOGOS_TEST_LAUNCH"
         static let resetKey = "LOGOS_TEST_LAUNCH_RESET"
         /// Bump when the seeded data changes shape, so old seeds are made again.
-        static let seedVersion = 2
+        static let seedVersion = 3
 
         static func launchEnvironment(
             _ variables: [String: String] = ProcessInfo.processInfo.environment
@@ -53,6 +54,7 @@
         // MARK: The fixture Library
 
         static let serverAddress = URL(string: "https://fixture.logos.invalid")!
+        nonisolated static let playlistID = "fixture-want-to-listen"
 
         private static func libraryEnvironment(
             bookCount: Int, directory: URL, reset: Bool
@@ -73,6 +75,7 @@
                 server.books = library.listedBooks
                 server.bookData = library.books
                 server.progress = library.progress
+                server.playlists = [FakeServer.Playlist(id: playlistID, bookIDs: library.wantToListenBookIDs)]
             }
             server.beforeHandling { _ in await prepared.value }
             var environment = LaunchEnvironment(directory: directory, api: server, tokenStore: tokens)
@@ -128,6 +131,10 @@
             }
 
             _ = try database.applyFetchedProgress(library.progress)
+            try database.applyWantToListen(
+                ServerPlaylist(
+                    id: playlistID, name: WantToListen.playlistName, createdAt: 0,
+                    bookIDs: library.wantToListenBookIDs))
             try database.saveServerIdentity(
                 ServerIdentity(
                     serverURL: serverAddress, userID: FakeServer.Account.listener.id,

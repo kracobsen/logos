@@ -7,7 +7,8 @@ import Foundation
 /// a third of the Books are in Series (sequences counted from 1, now and then a "1.5"), most have a cover, and some
 /// have progress: in progress or Finished. A few Books are meant to come downloaded (``downloadedBookIDs``): those are
 /// short, with ``downloadedTrackCount`` files of ``downloadedTrackDuration`` seconds each, so their audio can be made
-/// on the device, and they're the most recently listened to (the first is the last-played Book).
+/// on the device, and they're the most recently listened to (the first is the last-played Book). ``wantToListenCount``
+/// of the others are on Want to Listen.
 ///
 /// Like `TestClock` and `FakeServer`, it lives in the sources so test targets and the app's UI-test launch can share it.
 public struct FixtureLibrary: Sendable, Hashable {
@@ -16,12 +17,17 @@ public struct FixtureLibrary: Sendable, Hashable {
     /// The length of each downloaded Book's files, in seconds.
     public static let downloadedTrackDuration: Double = 120
 
+    /// How many Books are on Want to Listen (fewer in a small Library).
+    public static let wantToListenCount = 50
+
     /// Full data for every Book, in id order.
     public let books: [BookData]
     /// The listener's progress, as the Server would give it.
     public let progress: [FetchedProgress]
     /// The Books that come downloaded, most recently listened to first.
     public let downloadedBookIDs: [String]
+    /// The Books on Want to Listen, in the playlist's order: never started, spread over the Library.
+    public let wantToListenBookIDs: [String]
 
     /// The Library list (sync stage 1 data).
     public var listedBooks: [ListedBook] { books.map(\.book) }
@@ -85,6 +91,12 @@ public struct FixtureLibrary: Sendable, Hashable {
             }
         }
         self.progress = progress
+
+        let started = Set(progress.map(\.bookID))
+        let unstarted = books.map(\.book.id).filter { !started.contains($0) }
+        let step = max(1, unstarted.count / Self.wantToListenCount)
+        wantToListenBookIDs = Array(
+            stride(from: 0, to: unstarted.count, by: step).map { unstarted[$0] }.prefix(Self.wantToListenCount))
     }
 
     private static func book(

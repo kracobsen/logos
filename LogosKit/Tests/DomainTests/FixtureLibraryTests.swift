@@ -72,10 +72,20 @@ struct FixtureLibraryTests {
         }
     }
 
+    @Test("Want to Listen has 50 Books that were never started, spread over the Library")
+    func wantToListen() {
+        let ids = library.wantToListenBookIDs
+        #expect(ids.count == 50)
+        #expect(Set(ids).count == 50)
+        #expect(Set(ids).isDisjoint(with: library.progress.map(\.bookID)))
+        #expect(ids.contains { $0 > "fixture-book-02500" })
+    }
+
     @Test("A small Library still works")
     func small() {
         let small = FixtureLibrary(bookCount: 5, downloadedCount: 2)
         #expect(small.books.count == 5)
         #expect(small.downloadedBookIDs.count == 2)
+        #expect(small.wantToListenBookIDs.count <= 3)
     }
 }
