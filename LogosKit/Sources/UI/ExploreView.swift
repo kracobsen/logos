@@ -5,6 +5,7 @@ import SwiftUI
 /// buttons under it, which sit where the swipes go; a tap turns it over.
 struct ExploreView: View {
     let model: ExploreModel
+    let opening: ExploreSignpost
 
     /// How far the top card is dragged.
     @State private var drag = CGSize.zero
@@ -16,12 +17,20 @@ struct ExploreView: View {
     /// The card Undo is bringing back, on its way in from where it went.
     @State private var returning: ReturningCard?
     @State private var asksToReset = false
+    /// Where VoiceOver is, or is sent to.
+    @AccessibilityFocusState private var focus: ExploreFocus?
+    /// Says what an answer or Undo did, then moves VoiceOver on.
+    @State private var telling: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     /// How much of each card shows under the one in front of it.
     private static let edge: CGFloat = 9
     private static let flight = Animation.snappy(duration: 0.35)
+    /// For Reduce Motion. An answered card stays long enough to read the answer on it.
+    private static let fadeOut = Animation.easeIn(duration: 0.35).delay(0.3)
+    private static let fade = Animation.easeInOut(duration: 0.3)
 
     var body: some View {
         // Worked out here and not in the closures below: those could see the model's new deck a frame before this
@@ -46,7 +55,9 @@ struct ExploreView: View {
             .padding(.vertical, 8)
             .opacity(model.content == .cards || !leaving.isEmpty ? 1 : 0)
             .allowsHitTesting(model.content == .cards)
-            .accessibilityHidden(model.content != .cards)
+            // Not `accessibilityHidden(false)` while there are cards: that shows VoiceOver everything inside, also what
+            // is hidden or can't be seen there.
+            .accessibilityHidden(true, isEnabled: model.content != .cards)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(uiColor: .systemGroupedBackground))
@@ -61,6 +72,12 @@ struct ExploreView: View {
             guard scenePhase != .background else { return }
             await model.follow()
         }
+        .task(id: model.content) {
+            guard model.content != .preparing else { return }
+            await model.topCoverReady()
+            await FrameShown.next()
+            opening.end()
+        }
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -74,6 +91,7 @@ struct ExploreView: View {
         case .noBooksLeft:
             ContentUnavailableView {
                 Label("No Books left", systemImage: "books.vertical")
+                    .accessibilityFocused($focus, equals: .noBooksLeft)
             } description: {
                 // At the largest sizes it would push the button under the mini-player.
                 if !textSize.isAccessibilitySize { Text("You've been through every Book that Explore can offer.") }
@@ -110,16 +128,19 @@ struct ExploreView: View {
     private struct Place: Identifiable {
         let card: ExploreCard
         /// 0 for the top card, then counting down through the stack.
+        var order = 0
+        /// How far down the stack it's drawn: the same, except under a card that's fading in.
         var depth = 0
         var isLeaving = false
         var isTurned = false
         var offset = CGSize.zero
+        var opacity = 1.0
         /// The answer it's getting, and how far it is towards it, from 0 to 1.
         var answer: ExploreAnswer?
         var progress = 0.0
 
         var id: String { card.id }
-        var isTop: Bool { depth == 0 && !isLeaving }
+        var isTop: Bool { order == 0 && !isLeaving }
     }
 
     private struct LeavingCard: Identifiable {
@@ -128,19 +149,30 @@ struct ExploreView: View {
         let answer: ExploreAnswer
         let isTurned: Bool
         var offset: CGSize
+        var opacity = 1.0
     }
 
     private struct ReturningCard {
         let bookID: String
-        var offset: CGSize
+        /// With Reduce Motion it fades in where it belongs, instead of flying there.
+        var fades = false
+        var offset = CGSize.zero
+        var opacity = 1.0
     }
 
     private var stack: [Place] {
-        var places = model.cards.enumerated().map { depth, card in
-            var place = Place(card: card, depth: depth)
-            if depth == 0 {
+        // A card that fades in does so over cards that stay where they are, and move down once it covers them.
+        let isFadingIn = returning.map { $0.fades && $0.bookID == model.top?.id } ?? false
+        var places = model.cards.enumerated().map { order, card in
+            var place = Place(card: card, order: order, depth: isFadingIn ? max(order - 1, 0) : order)
+            if order == 0 {
                 place.isTurned = isTurned(card)
-                place.offset = returning?.bookID == card.id ? returning?.offset ?? .zero : drag
+                if let returning, returning.bookID == card.id {
+                    place.offset = returning.offset
+                    place.opacity = returning.opacity
+                } else {
+                    place.offset = drag
+                }
                 place.answer = swipe.answer
                 place.progress = swipe.progress
             }
@@ -150,31 +182,49 @@ struct ExploreView: View {
         for gone in leaving where !places.contains(where: { $0.id == gone.card.id }) {
             places.append(
                 Place(
-                    card: gone.card, isLeaving: true, isTurned: gone.isTurned, offset: gone.offset, answer: gone.answer,
-                    progress: 1))
+                    card: gone.card, isLeaving: true, isTurned: gone.isTurned, offset: gone.offset,
+                    opacity: gone.opacity, answer: gone.answer, progress: 1))
         }
         return places
     }
 
     private func card(_ place: Place, size: CGSize) -> some View {
-        ExploreCardView(card: place.card, size: size, isTurned: place.isTurned)
-            .overlay {
-                ExploreStamp(answer: place.answer, shift: -place.offset.width / 2)
-                    .opacity(place.progress)
-            }
-            .scaleEffect(1 - CGFloat(place.depth) * 0.05, anchor: .bottom)
-            .offset(y: CGFloat(place.depth) * Self.edge)
-            .rotationEffect(.degrees(place.offset.width / 22), anchor: .bottom)
-            .offset(place.offset)
-            .zIndex(place.isLeaving ? 1 : -Double(place.depth))
-            .transition(.asymmetric(insertion: .identity, removal: .opacity))
-            .onTapGesture { withAnimation(.snappy) { turnedBookID = place.isTurned ? nil : place.id } }
-            .gesture(dragging, isEnabled: place.isTop && !place.isTurned)
-            .allowsHitTesting(place.isTop)
-            .accessibilityHidden(!place.isTop)
+        ExploreCardView(
+            card: place.card, size: size, isTurned: place.isTurned, focus: $focus,
+            actions: ExploreCardActions(
+                undoTitle: model.undoTitle, reducesMotion: reducesMotion, turn: { turn(place.card) }, answer: give,
+                undo: undo)
+        )
+        .overlay {
+            ExploreStamp(answer: place.answer, shift: -place.offset.width / 2)
+                .opacity(place.progress)
+        }
+        .scaleEffect(1 - CGFloat(place.depth) * 0.05, anchor: .bottom)
+        .offset(y: CGFloat(place.depth) * Self.edge)
+        .rotationEffect(.degrees(reducesMotion ? 0 : place.offset.width / 22), anchor: .bottom)
+        .offset(place.offset)
+        .opacity(place.opacity)
+        .zIndex(place.isLeaving ? 1 : -Double(place.order))
+        .transition(.asymmetric(insertion: .identity, removal: .opacity))
+        .onTapGesture { turn(place.card) }
+        .gesture(dragging, isEnabled: place.isTop && !place.isTurned)
+        .allowsHitTesting(place.isTop)
+        .accessibilityHidden(true, isEnabled: !place.isTop)
     }
 
     private func isTurned(_ card: ExploreCard) -> Bool { turnedBookID == card.id }
+
+    /// Turns the card over, and moves VoiceOver to the side that comes up.
+    private func turn(_ card: ExploreCard) {
+        let showsBack = !isTurned(card)
+        withAnimation(reducesMotion ? Self.fade : .snappy) {
+            turnedBookID = showsBack ? card.id : nil
+        } completion: {
+            // Until now that side couldn't be seen, so VoiceOver couldn't go there.
+            guard model.top?.id == card.id, isTurned(card) == showsBack else { return }
+            focus = showsBack ? .back(card.id) : .front(card.id)
+        }
+    }
 
     // MARK: Answers
 
@@ -194,7 +244,7 @@ struct ExploreView: View {
     }
 
     private func putBack() {
-        withAnimation(.bouncy) { drag = .zero }
+        withAnimation(reducesMotion ? .smooth(duration: 0.25) : .bouncy) { drag = .zero }
     }
 
     private func give(_ answer: ExploreAnswer) {
@@ -203,42 +253,78 @@ struct ExploreView: View {
         leaving.append(gone)
         drag = .zero
         turnedBookID = nil
-        withAnimation(Self.flight) {
-            leaving[leaving.count - 1].offset = answer.exit
-            model.give(answer, to: card.id)
-        } completion: {
-            leaving.removeAll { $0.id == gone.id }
+        let counted: Bool
+        if reducesMotion {
+            // The next card is there at once, under this one, which fades where it is.
+            counted = model.give(answer, to: card.id)
+            withAnimation(Self.fadeOut) {
+                leaving[leaving.count - 1].opacity = 0
+            } completion: {
+                leaving.removeAll { $0.id == gone.id }
+            }
+        } else {
+            counted = withAnimation(Self.flight) {
+                leaving[leaving.count - 1].offset = answer.exit
+                return model.give(answer, to: card.id)
+            } completion: {
+                leaving.removeAll { $0.id == gone.id }
+            }
         }
+        moveOn(saying: counted ? answer.announcement : nil)
     }
 
     private func undo() {
         turnedBookID = nil
-        withAnimation(Self.flight) {
-            guard let undone = model.undo() else { return }
-            if leaving.contains(where: { $0.card.id == undone.bookID }) {
-                // Still on its way out: it turns around where it is.
-                leaving.removeAll { $0.card.id == undone.bookID }
-            } else {
-                returning = ReturningCard(bookID: undone.bookID, offset: undone.answer.exit)
-                Task { await bringBack(undone.bookID) }
-            }
+        guard let undone = withAnimation(reducesMotion ? nil : Self.flight, model.undo) else { return }
+        if !reducesMotion, leaving.contains(where: { $0.card.id == undone.bookID }) {
+            // Still on its way out: it turns around where it is.
+            withAnimation(Self.flight) { leaving.removeAll { $0.card.id == undone.bookID } }
+        } else {
+            leaving.removeAll { $0.card.id == undone.bookID }
+            returning =
+                reducesMotion
+                ? ReturningCard(bookID: undone.bookID, fades: true, opacity: 0)
+                : ReturningCard(bookID: undone.bookID, offset: undone.answer.exit)
+            Task { await bringBack(undone.bookID) }
         }
+        moveOn(saying: undone.answer.undoneAnnouncement)
     }
 
     /// Starts the undone card's way in. It has to be drawn where it went first, or there's nothing to animate from.
     private func bringBack(_ bookID: String) async {
         await FrameShown.next()
         guard returning?.bookID == bookID else { return }
-        withAnimation(Self.flight) {
+        withAnimation(reducesMotion ? Self.fade : Self.flight) {
             returning?.offset = .zero
+            returning?.opacity = 1
         } completion: {
             if returning?.bookID == bookID { returning = nil }
+        }
+    }
+
+    /// Has VoiceOver say what happened, then moves it to the card that came up, or to "No Books left".
+    private func moveOn(saying announcement: String?) {
+        telling?.cancel()
+        telling = Task {
+            // The new card has to be on screen before VoiceOver can go there.
+            await FrameShown.next()
+            if let announcement { await VoiceOver.say(announcement) }
+            guard !Task.isCancelled else { return }
+            focus = model.content == .noBooksLeft ? .noBooksLeft : model.top.map { .front($0.id) }
         }
     }
 
     private func reset() {
         withAnimation { model.reset() }
     }
+}
+
+/// Where in Explore VoiceOver is sent to.
+enum ExploreFocus: Hashable {
+    /// The side of this Book's card.
+    case front(String)
+    case back(String)
+    case noBooksLeft
 }
 
 /// The answer a card is getting: its colour over the card, and its name.
@@ -298,7 +384,8 @@ private struct ExploreAnswerButtons: View {
                     .accessibilityHidden(true)
                 Text(answer.buttonText)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    // The secondary colour is too faint for text this small on this background.
+                    .foregroundStyle(.primary.opacity(0.65))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
@@ -307,7 +394,7 @@ private struct ExploreAnswerButtons: View {
         .buttonStyle(.plain)
         .offset(y: answer == .alreadyListened ? -10 : 0)
         .accessibilityLabel(answer.title)
-        .accessibilityInputLabels([answer.title, answer.buttonText])
+        .accessibilityInputLabels(answer.voiceControlNames)
         .accessibilityShowsLargeContentViewer {
             Label(answer.title, systemImage: answer.systemImage)
         }

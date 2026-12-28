@@ -39,6 +39,9 @@
             </BuildableReference>
             <SkippedTests>
                <Test
+                  Identifier = "ExploreAccessibilityTests">
+               </Test>
+               <Test
                   Identifier = "SmokeTests">
                </Test>
             </SkippedTests>

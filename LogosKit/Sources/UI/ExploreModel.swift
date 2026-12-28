@@ -148,6 +148,13 @@ public final class ExploreModel {
             maxPixelSize: ExploreCard.coverPixelSize)
     }
 
+    /// Returns once the cover of the card on top is decoded: at once when it's ready, as it normally is, or when its Book
+    /// has no cover.
+    public func topCoverReady() async {
+        guard let top, let covers, let version = covers.version(ofBook: top.id) else { return }
+        _ = await covers.image(forBook: top.id, version: version, maxPixelSize: ExploreCard.coverPixelSize)
+    }
+
     @concurrent
     nonisolated private static func readOffer(from database: AppDatabase) async throws -> ExploreOffer {
         try database.exploreOffer()

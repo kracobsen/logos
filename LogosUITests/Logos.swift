@@ -51,9 +51,28 @@ extension XCUIApplication {
     /// The mini-player (its open button), once a Book is loaded.
     var miniPlayer: XCUIElement { buttons["miniPlayer"] }
 
+    /// The fronts of the cards in Explore, the one on top first: buttons that read the Book's details, last its
+    /// duration in words.
+    var exploreCards: XCUIElementQuery {
+        buttons.matching(NSPredicate(format: "label MATCHES %@", ".*, [0-9]+ (hours?|minutes?)"))
+    }
+
+    /// The front of the card on top in Explore.
+    var exploreCard: XCUIElement { exploreCards.firstMatch }
+
+    /// The back of the card on top in Explore, by the first fact on it.
+    var exploreCardBack: XCUIElement { staticTexts[startingWith: "Narrated by "] }
+
     /// A button whose label starts with `prefix`, e.g. "Download" for "Download · 1.2 MB".
     func button(startingWith prefix: String) -> XCUIElement {
-        buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+        buttons[startingWith: prefix]
+    }
+}
+
+extension XCUIElementQuery {
+    /// The first element whose label starts with `prefix`.
+    subscript(startingWith prefix: String) -> XCUIElement {
+        matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
     }
 }
 

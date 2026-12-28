@@ -39,6 +39,8 @@ The data comes from test launches (`Logos/TestLaunch.swift`): `library940` and `
 | `LibraryPerformanceTests/testSearchKeystroke` | Search keystroke → updated list | 3000 |
 | `LibraryPerformanceTests/testSortChange` | Sort change (Title ↔ Author) | 3000 |
 | `LibraryPerformanceTests/testTapBookToDetail` | Tap Book → detail | 3000 |
+| `ExplorePerformanceTests/testOpenExplore` | Tap Explore → first card on screen, with its cover (`TapExploreToFirstCard` signpost: from the tap to the frame that shows the card with its cover) | 3000 |
+| `ExplorePerformanceTests/testSwipeTurnAndUndoHitches` | Swipe, turn over and undo a card (`XCTHitchMetric`: the scroll metric doesn't see the cards), and Memory while browsing (peak physical memory) | 3000 |
 | `PlayerPerformanceTests/testPlayLoadedBook` | Play, Book already loaded → audio | 940 |
 | `PlayerPerformanceTests/testPlayOtherBook` | Play, another downloaded Book → audio | 940 |
 | `PlayerPerformanceTests/testSkipToAudio` | Seek / skip / Chapter jump → audio | 940 |
@@ -60,6 +62,8 @@ Not covered by a test, measured by hand: first sync after sign-in (needs a real 
 | Search keystroke → updated list | ≤ 50 ms | — | 3000 |
 | Sort change | ≤ 100 ms | — | 3000 |
 | Tap Book → detail | ≤ 100 ms | — | 940 |
+| Swipe, turn over and undo a card (hitch ratio) | < 5 ms/s | — | 3000 |
+| Tap Explore → first card on screen, with its cover | ≤ 100 ms | — | 3000 |
 | Play, Book already loaded → audio | ≤ 150 ms | ≤ 300 ms | — |
 | Play, another downloaded Book → audio | ≤ 500 ms | ≤ 800 ms | — |
 | Seek / skip / Chapter jump → UI | same frame | — | — |

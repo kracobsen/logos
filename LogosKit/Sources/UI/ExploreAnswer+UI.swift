@@ -12,10 +12,33 @@ extension ExploreAnswer {
     }
 
     /// The text under its button, where there's room for less.
-    var buttonText: String {
+    nonisolated var buttonText: String {
         switch self {
         case .alreadyListened: "Listened"
         case .wantToListen, .notNow: title
+        }
+    }
+
+    /// What Voice Control takes for its button: the name, and the text that's on the screen if that's another.
+    nonisolated public var voiceControlNames: [String] {
+        buttonText == title ? [title] : [title, buttonText]
+    }
+
+    /// What VoiceOver says after the answer.
+    nonisolated public var announcement: String {
+        switch self {
+        case .wantToListen: "Added to Want to Listen"
+        case .alreadyListened: "Marked as Finished"
+        case .notNow: "Not Now"
+        }
+    }
+
+    /// What VoiceOver says after Undo took the answer back.
+    nonisolated public var undoneAnnouncement: String {
+        switch self {
+        case .wantToListen: "Removed from Want to Listen"
+        case .alreadyListened: "No longer Finished"
+        case .notNow: "Not Now undone"
         }
     }
 
