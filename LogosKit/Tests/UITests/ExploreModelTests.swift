@@ -350,6 +350,33 @@ struct ExploreModelTests {
         #expect(model.top?.id == "a")
     }
 
+    // MARK: Launch
+
+    @Test("A signed-in launch has Explore, which reads nothing until it's prepared after the first frame")
+    func launch() async throws {
+        try store([book("a")])
+        let makeSync = { (identity: ServerIdentity) -> LibrarySync in
+            let server = FakeServer(clock: clock)
+            let auth = Auth(server: identity.serverURL, api: server, tokenStore: InMemoryTokenStore(), clock: clock)
+            return LibrarySync(database: database, api: server, auth: auth, clock: clock)
+        }
+        let signedOut = LaunchModel(database: database, makeLibrarySync: makeSync, covers: coverFiles)
+        #expect(signedOut.explore == nil)
+        #expect(signedOut.coverImages == nil)
+
+        try database.saveServerIdentity(
+            ServerIdentity(
+                serverURL: URL(string: "https://abs.example.com")!, userID: "u", username: "listener",
+                libraryID: "library-books", libraryName: "Audiobooks"))
+        let launch = LaunchModel(database: database, makeLibrarySync: makeSync, player: player, covers: coverFiles)
+        #expect(launch.coverImages != nil)
+        let explore = try #require(launch.explore)
+        #expect(explore.content == .preparing)
+
+        await explore.prepare()
+        #expect(explore.top?.id == "a")
+    }
+
     // MARK: Undo
 
     @Test("Undo takes back one answer at a time, latest first, and puts its card back on top")

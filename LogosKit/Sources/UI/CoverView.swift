@@ -12,35 +12,48 @@ struct CoverView: View {
     let side: CGFloat
     var cornerRadius: CGFloat = 6
 
-    @Environment(CoverImages.self) private var images: CoverImages?
     @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        CoverImage(bookID: bookID, maxPixelSize: Int((side * displayScale).rounded(.up))) { image in
+            RoundedRectangle(cornerRadius: cornerRadius)
+                .fill(Color(uiColor: .systemGray5))
+                .overlay {
+                    if let image {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    }
+                }
+                .frame(width: side, height: side)
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Decodes a Book's cover and follows its version. `content` gets the image, or `nil` until it's ready (or for good,
+/// when the Book has no cover). One that's already decoded at this size is there in the first frame.
+struct CoverImage<Content: View>: View {
+    let bookID: String
+    /// The longer side, in pixels.
+    let maxPixelSize: Int
+    @ViewBuilder let content: (UIImage?) -> Content
+
+    @Environment(CoverImages.self) private var images: CoverImages?
     @State private var image: UIImage?
 
     var body: some View {
         let version = images?.version(ofBook: bookID)
-        let shown = version == nil ? nil : (image ?? images?.cachedImage(forBook: bookID, maxPixelSize: pixelSize))
-        RoundedRectangle(cornerRadius: cornerRadius)
-            .fill(Color(uiColor: .systemGray5))
-            .overlay {
-                if let shown {
-                    Image(uiImage: shown)
-                        .resizable()
-                        .scaledToFill()
-                }
+        content(
+            version == nil ? nil : (image ?? images?.cachedImage(forBook: bookID, maxPixelSize: maxPixelSize))
+        )
+        .task(id: version) {
+            guard let images, let version else {
+                image = nil
+                return
             }
-            .frame(width: side, height: side)
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-            .accessibilityHidden(true)
-            .task(id: version) {
-                guard let images, let version else {
-                    image = nil
-                    return
-                }
-                image = await images.image(forBook: bookID, version: version, maxPixelSize: pixelSize)
-            }
-    }
-
-    private var pixelSize: Int {
-        Int((side * displayScale).rounded(.up))
+            image = await images.image(forBook: bookID, version: version, maxPixelSize: maxPixelSize)
+        }
     }
 }
