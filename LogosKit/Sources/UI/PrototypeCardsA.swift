@@ -8,6 +8,8 @@ struct PrototypeStackScreen: View {
 
     let cards: PrototypeCards
     let onSwitch: (PrototypeCards.Variant) -> Void
+    /// Variant D: in the Explore tab, which brings its own navigation stack and pill.
+    var isTab = false
 
     @State private var drag: CGSize = .zero
     /// Cards on their way out (or back in), and where to.
@@ -20,40 +22,50 @@ struct PrototypeStackScreen: View {
     private static let threshold: CGFloat = 100
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                GeometryReader { space in
-                    ZStack {
-                        if cards.remaining.isEmpty, flying.isEmpty { PrototypeNoBooksLeft(cards: cards) }
-                        ForEach(shown) { card in
-                            cardView(card, size: space.size)
-                        }
-                    }
-                    .frame(width: space.size.width, height: space.size.height)
-                }
-                .padding(.horizontal, 16)
-                buttons
+        if isTab {
+            screen
+        } else {
+            NavigationStack {
+                screen
+                    .safeAreaInset(edge: .bottom) { PrototypeSwitcher(cards: cards, onSwitch: onSwitch) }
             }
-            .padding(.vertical, 8)
-            .background(Color(uiColor: .systemGroupedBackground))
-            .safeAreaInset(edge: .bottom) { PrototypeSwitcher(cards: cards, onSwitch: onSwitch) }
-            .navigationTitle("Find a Book")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+        }
+    }
+
+    private var screen: some View {
+        VStack(spacing: isTab ? 4 : 16) {
+            GeometryReader { space in
+                ZStack {
+                    if cards.remaining.isEmpty, flying.isEmpty { PrototypeNoBooksLeft(cards: cards) }
+                    ForEach(shown) { card in
+                        cardView(card, size: space.size)
+                    }
+                }
+                .frame(width: space.size.width, height: space.size.height)
+            }
+            .padding(.horizontal, 16)
+            buttons
+        }
+        .padding(.vertical, 8)
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle(isTab ? "Explore" : "Find a Book")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !isTab {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
-                        .disabled(cards.history.isEmpty)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu("More", systemImage: "ellipsis") {
-                        Button("Offer Not Now Books again", systemImage: "arrow.counterclockwise") {
-                            cards.resetNotNow()
-                        }
-                        .disabled(cards.count(.notNow) == 0)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
+                    .disabled(cards.history.isEmpty)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("More", systemImage: "ellipsis") {
+                    Button("Offer Not Now Books again", systemImage: "arrow.counterclockwise") {
+                        cards.resetNotNow()
                     }
+                    .disabled(cards.count(.notNow) == 0)
                 }
             }
         }
@@ -248,9 +260,16 @@ private struct PrototypeStackCard: View {
 
     private var front: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PrototypeCover(card: card, side: min(size.width, size.height - 36 - 150), cornerRadius: 0)
-                .frame(maxWidth: .infinity)
-                .background(Color(uiColor: .systemGray5))
+            // The whole cover always shows. Where there's no room for it edge to edge, a blur of it fills the sides.
+            let side = min(size.width, size.height - 36 - 126)
+            PrototypeCover(card: card, side: side, cornerRadius: 0)
+                .frame(width: size.width)
+                .background {
+                    if side < size.width {
+                        PrototypeCover(card: card, side: size.width, cornerRadius: 0).blur(radius: 24, opaque: true)
+                    }
+                }
+                .clipped()
             VStack(alignment: .leading, spacing: 4) {
                 Text(card.title)
                     .font(.title2.bold())

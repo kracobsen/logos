@@ -11,6 +11,8 @@
 //                   the other two are buttons. Scrolling back is the undo.
 // C · In Progress:  no screen at all. One card under the In Progress list, plain buttons, no gestures. A line under
 //                   the card says what was done, with Undo.
+// Round 2:
+// D · A's cards in B's place: the card stack with its swipes and buttons, in the Explore tab beside the player.
 //
 // Answers live in memory only: nothing reaches the database, the player or the Server. A test launch offers made-up
 // Books with drawn covers; signed in to a real Server, it offers that Library's Books (read only).
@@ -27,19 +29,21 @@ final class PrototypeCards {
         case a = "A"
         case b = "B"
         case c = "C"
+        case d = "D"
 
         var name: String {
             switch self {
             case .a: "Card stack"
             case .b: "Explore feed"
             case .c: "In Progress card"
+            case .d: "Cards in Explore tab"
             }
         }
 
         var tab: AppTab {
             switch self {
             case .a: .library
-            case .b: .explore
+            case .b, .d: .explore
             case .c: .inProgress
             }
         }
@@ -129,7 +133,7 @@ final class PrototypeCards {
         self.database = database
         let environment = ProcessInfo.processInfo.environment
         usesFakes = !(environment["LOGOS_TEST_LAUNCH"] ?? "").isEmpty
-        variant = environment["PROTOTYPE_VARIANT"].flatMap(Variant.init) ?? .a
+        variant = environment["PROTOTYPE_VARIANT"].flatMap(Variant.init) ?? .d
         restart()
     }
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # PROTOTYPE, throwaway: builds the card screen prototype and launches it in the iPhone Simulator, signed in to the
 # offline fixture Library with made-up Books on the cards. Nothing is written or sent.
-# Usage: scripts/prototype.sh [A|B|C]
+# Usage: scripts/prototype.sh [A|B|C|D]
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -25,5 +25,5 @@ xcrun simctl bootstatus "$UDID" -b >/dev/null
 open -a Simulator 2>/dev/null || open "$DEVELOPER_DIR/../Applications/DeviceHub.app" 2>/dev/null || true
 xcrun simctl install "$UDID" "$DERIVED_DATA/Build/Products/Debug-iphonesimulator/Logos.app"
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
-SIMCTL_CHILD_LOGOS_TEST_LAUNCH=library940 SIMCTL_CHILD_PROTOTYPE_VARIANT="${1:-A}" \
+SIMCTL_CHILD_LOGOS_TEST_LAUNCH=library940 SIMCTL_CHILD_PROTOTYPE_VARIANT="${1:-D}" \
     xcrun simctl launch "$UDID" "$BUNDLE_ID"

@@ -47,7 +47,7 @@ public struct RootView: View {
         _selection = State(initialValue: prototype.variant.tab)
     }
 
-    private var prototypeTabs: [AppTab] { AppTab.allCases.filter { $0 != .explore || prototype.variant == .b } }
+    private var prototypeTabs: [AppTab] { AppTab.allCases.filter { $0 != .explore || prototype.variant.tab == .explore } }
 
     private func prototypeSwitched(to variant: PrototypeCards.Variant) {
         showsPrototypeStack = false
@@ -77,7 +77,11 @@ public struct RootView: View {
                                         }
                                     }
                             case .explore:
-                                PrototypeFeedScreen(cards: prototype)
+                                if prototype.variant == .d {
+                                    PrototypeStackScreen(cards: prototype, onSwitch: prototypeSwitched, isTab: true)
+                                } else {
+                                    PrototypeFeedScreen(cards: prototype)
+                                }
                             case .series:
                                 SeriesListView(model: series, library: library)
                             case .downloaded:
