@@ -106,6 +106,7 @@ struct WantToListenRowView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
     }
@@ -120,8 +121,13 @@ struct WantToListenButton: View {
             Button {
                 model.toggleWantToListen()
             } label: {
-                Image(systemName: toggle.systemImage)
-                    .contentTransition(.symbolEffect(.replace))
+                // As wide as the Finished icon, so the two circles are the same size.
+                Image(systemName: "checkmark.circle")
+                    .hidden()
+                    .overlay {
+                        Image(systemName: toggle.systemImage)
+                            .contentTransition(.symbolEffect(.replace))
+                    }
             }
             .bookDetailIcon()
             .accessibilityLabel(toggle.title)
