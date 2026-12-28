@@ -45,8 +45,9 @@ enum Requests {
         authorized(URLRequest(url: server.appending(path: "api/me/progress")), accessToken)
     }
 
-    /// The width covers are fetched at: about 600 px, enough for detail and the lock screen, downscaled for rows.
-    static let coverWidth = 600
+    /// The width covers are fetched at: 900 px, enough for the player sheet at 3×, downscaled for rows. The Server
+    /// scales smaller originals up to it.
+    static let coverWidth = 900
 
     static func cover(ofBook bookID: String, on server: URL, accessToken: String) -> URLRequest {
         // `format=jpeg`: otherwise URLSession's `Accept: */*` gets WebP.

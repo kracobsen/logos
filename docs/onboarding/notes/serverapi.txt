@@ -51,7 +51,7 @@ Every path is *appended* to the Server URL, so a Server hosted under a sub-path 
 --- 10-32
 Sign-in requests. Two audiobookshelf quirks are captured in comments: `x-return-tokens: true` must be exactly `"true"` or the refresh token goes into a cookie, and refresh/logout carry the refresh token in an `x-refresh-token` header.
 --- 34-58
-Authenticated GETs. `limit=0` asks for the whole Library at once. Covers are fetched at 600 px as JPEG: without `format=jpeg` the Server would answer `Accept: */*` with WebP.
+Authenticated GETs. `limit=0` asks for the whole Library at once. Covers are fetched at 900 px as JPEG: without `format=jpeg` the Server would answer `Accept: */*` with WebP.
 --- 60-65
 The one place a bearer token goes onto a request in this file. `var request = request` makes a mutable copy of the argument: function parameters are constants in Swift.
 --- 67-77

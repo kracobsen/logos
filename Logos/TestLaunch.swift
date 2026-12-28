@@ -23,7 +23,7 @@
         static let modeKey = "LOGOS_TEST_LAUNCH"
         static let resetKey = "LOGOS_TEST_LAUNCH_RESET"
         /// Bump when the seeded data changes shape, so old seeds are made again.
-        static let seedVersion = 1
+        static let seedVersion = 2
 
         static func launchEnvironment(
             _ variables: [String: String] = ProcessInfo.processInfo.environment
@@ -158,21 +158,42 @@
             return (size as? NSNumber)?.int64Value ?? 0
         }
 
-        /// A few plain covers in different colours, 600 px square like the Server's.
+        /// Covers like the Server's: 900 px square and about as detailed as real ones, so they take as long to decode.
+        /// 32 real covers resized by audiobookshelf 2.37.1 were 32 to 101 KB, 67 KB on average; these are 39 to 83 KB,
+        /// 65 KB on average.
         private static func coverJPEGs() -> [Data] {
             let colours: [UIColor] = [
                 .systemRed, .systemOrange, .systemYellow, .systemGreen, .systemTeal, .systemBlue, .systemIndigo,
                 .systemPurple,
             ]
+            let side: CGFloat = 900
+            let bounds = CGRect(x: 0, y: 0, width: side, height: side)
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1
-            let renderer = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 600), format: format)
-            return colours.map { colour in
-                renderer.jpegData(withCompressionQuality: 0.8) { context in
+            let renderer = UIGraphicsImageRenderer(size: bounds.size, format: format)
+            return colours.enumerated().map { number, colour in
+                var seed: [UInt16] = [UInt16(number), 0, 0]  // the same covers every time
+                func random(_ range: ClosedRange<CGFloat>) -> CGFloat {
+                    range.lowerBound + (range.upperBound - range.lowerBound) * erand48(&seed)
+                }
+                return renderer.jpegData(withCompressionQuality: 0.5) { context in
                     colour.setFill()
-                    context.fill(CGRect(x: 0, y: 0, width: 600, height: 600))
-                    UIColor.white.withAlphaComponent(0.3).setFill()
-                    context.fill(CGRect(x: 60, y: 380, width: 480, height: 80))
+                    context.fill(bounds)
+                    // Overlapping shapes from the whole cover down to small ones, more of them on each cover.
+                    for shape in 1...(20 + number * 50) {
+                        let size = side / CGFloat(shape).squareRoot()
+                        UIColor(
+                            hue: random(0...1), saturation: random(0.1...0.6), brightness: random(0.1...1), alpha: 0.5
+                        ).setFill()
+                        UIBezierPath(
+                            ovalIn: CGRect(
+                                x: random(0...side) - size / 2, y: random(0...side) - size / 2, width: size,
+                                height: size * random(0.3...1))
+                        ).fill()
+                    }
+                    ("A Fixture\nCover \(number + 1)" as NSString).draw(
+                        in: bounds.insetBy(dx: 60, dy: 90),
+                        withAttributes: [.font: UIFont.boldSystemFont(ofSize: 130), .foregroundColor: UIColor.white])
                 }
             }
         }

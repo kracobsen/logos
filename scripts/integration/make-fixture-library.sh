@@ -26,7 +26,7 @@ docker run --rm --entrypoint sh -v "$silence:/out" "$image" -c '
         ffmpeg -loglevel error -f lavfi -i anullsrc=r=22050:cl=mono -t "$seconds" \
             -c:a libmp3lame -b:a 32k "/out/$seconds.mp3"
     done
-    ffmpeg -loglevel error -f lavfi -i color=c=steelblue:s=600x600 -frames:v 1 /out/cover.jpg'
+    ffmpeg -loglevel error -f lavfi -i color=c=steelblue:s=2400x2400 -frames:v 1 /out/cover.jpg'
 
 # book <author> <title> <metadata.json> <seconds per file>...
 book() {
