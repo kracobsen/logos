@@ -60,6 +60,10 @@ _Avoid_: Play session, listen, playback session
 A change to a Book's Finished, made on this device and stamped with when the listener made it, waiting to reach the Server; a later change to the same Book replaces it.
 _Avoid_: Finished update, completion event
 
+**Want to Listen change**:
+A Book put on or taken off Want to Listen on this device, waiting to reach the Server; a later change to the same Book replaces it.
+_Avoid_: List update, playlist edit
+
 **Outbox**:
-What this device holds for the Server and hasn't had acknowledged yet: listening sessions and Finished changes. A Book with anything in the outbox is never overwritten by progress from the Server.
+What this device holds for the Server and hasn't had acknowledged yet: listening sessions, Finished changes and Want to Listen changes. A Book with a listening session or a Finished change in the outbox is never overwritten by progress from the Server.
 _Avoid_: Queue, pending sync, upload queue
