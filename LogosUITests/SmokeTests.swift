@@ -1,7 +1,7 @@
 import XCTest
 
 /// The one end-to-end check that the app works: sign in to the local Docker Server, browse the Library, open a Book,
-/// download it, and play it. Run it with `scripts/ui-test.sh`, which starts and seeds the Server (see
+/// download it, and play it. Run it with `scripts/integration-test.sh --ui`, which starts and seeds the Server (see
 /// `scripts/integration-test.sh` for the fixture Library) and passes its address in.
 @MainActor
 final class SmokeTests: XCTestCase {
@@ -14,7 +14,7 @@ final class SmokeTests: XCTestCase {
         guard
             let server = environment["LOGOS_IT_SERVER_URL"], let username = environment["LOGOS_IT_USERNAME"],
             let password = environment["LOGOS_IT_PASSWORD"]
-        else { throw XCTSkip("Needs the Docker Server: run scripts/ui-test.sh") }
+        else { throw XCTSkip("Needs the Docker Server: run scripts/integration-test.sh --ui") }
         guard let host = URL(string: server)?.host(), ["127.0.0.1", "localhost", "::1"].contains(host) else {
             return XCTFail("Only a loopback Server may be used, not \(server)")
         }

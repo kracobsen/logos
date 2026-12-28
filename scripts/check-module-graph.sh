@@ -11,6 +11,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../LogosKit"
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 
 # Allowed edges. Keep in sync with Package.swift and CLAUDE.md.
 allowed() {
@@ -71,7 +72,11 @@ if [ "$targets" != "$(echo "$modules" | sorted)" ]; then
     failed=1
 fi
 
-# 2. The imports.
+# 2. The imports, whatever their attributes, access level or kind (`@_spi(X) public import struct Store.Y`).
+attributes='(@[A-Za-z_]+(\([^)]*\))?[[:space:]]+)*'
+access='((public|package|internal|fileprivate|private)[[:space:]]+)?'
+kind='((struct|class|enum|actor|protocol|func|var|let|typealias)[[:space:]]+)?'
+import="[[:space:]]*${attributes}${access}import[[:space:]]+${kind}"
 for module in $modules; do
     expected=" $(allowed "$module") "
     while IFS=: read -r file line imported; do
@@ -82,9 +87,8 @@ for module in $modules; do
             failed=1
             ;;
         esac
-    done < <(grep -rnE '^[[:space:]]*(@[A-Za-z_]+[[:space:]]+)*import[[:space:]]+((struct|class|enum|protocol|func|var|let|typealias)[[:space:]]+)?[A-Za-z_]+' \
-        "Sources/$module" --include='*.swift' |
-        sed -E 's/^([^:]+):([0-9]+):[[:space:]]*(@[A-Za-z_]+[[:space:]]+)*import[[:space:]]+((struct|class|enum|protocol|func|var|let|typealias)[[:space:]]+)?([A-Za-z_]+).*/\1:\2:\6/')
+    done < <(grep -rnE "^${import}[A-Za-z_]+" "Sources/$module" --include='*.swift' |
+        sed -E "s/^([^:]+):([0-9]+):${import}([A-Za-z_]+).*/\1:\2:\9/")
 done
 
 if [ "$failed" -ne 0 ]; then
