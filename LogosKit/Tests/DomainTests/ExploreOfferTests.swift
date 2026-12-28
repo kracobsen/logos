@@ -194,6 +194,10 @@ struct ExploreOfferTests {
         #expect(!listened.holds(for: book("a", position: 61, isFinished: true)))
         #expect(!listened.holds(for: nil))
 
+        // Nothing was written after all.
+        let unchanged = book("a", position: 0)
+        #expect(!GivenAnswer(.alreadyListened, bookID: "a", progress: unchanged.progress).holds(for: unchanged))
+
         let wanted = GivenAnswer(.wantToListen, bookID: "a")
         #expect(wanted.holds(for: book("a", isOnWantToListen: true)))
         #expect(!wanted.holds(for: book("a")))

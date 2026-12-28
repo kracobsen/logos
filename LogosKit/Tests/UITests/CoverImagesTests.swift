@@ -97,6 +97,34 @@ struct CoverImagesTests {
         #expect(new !== old)
     }
 
+    @Test("A cover that's kept ready is still decoded after browsing many others; the next call lets it go")
+    func keptReady() async throws {
+        let others = (1...20).map { "other-\($0)" }
+        try database.applyLibraryList(
+            (["1", "2"] + others).map { book($0, updatedAt: 5) }, syncedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        for id in ["1"] + others { try saveCover(id, version: 5) }
+        let images = CoverImages(database: database, files: files)
+
+        // "2" has no cover yet.
+        await images.keepReady(["1", "2"], maxPixelSize: 900)
+        let ready = try #require(images.cachedImage(forBook: "1", maxPixelSize: 900))
+        #expect(ready.size.width * ready.scale == 900)
+        for id in others { _ = await images.image(forBook: id, version: 5, maxPixelSize: 900) }
+
+        #expect(images.cachedImage(forBook: "1", maxPixelSize: 900) === ready)
+    }
+
+    @Test("A new version of a cover that's kept ready takes its place")
+    func keptReadyNewVersion() async throws {
+        try saveCover("1", version: 5)
+        let images = CoverImages(database: database, files: files)
+        await images.keepReady(["1"], maxPixelSize: 900)
+
+        let new = await images.image(forBook: "1", version: 7, maxPixelSize: 900)
+
+        #expect(images.cachedImage(forBook: "1", maxPixelSize: 900) === new)
+    }
+
     @Test("The launch file check sends a Book whose cover file is missing back to be fetched")
     func fileCheck() async throws {
         try saveCover("1", version: 5)

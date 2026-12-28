@@ -30,7 +30,7 @@ public struct GivenAnswer: Sendable, Hashable {
         guard let book, !book.isNotOnServer else { return false }
         switch answer {
         case .wantToListen: return book.isOnWantToListen
-        case .alreadyListened: return book.progress != nil && book.progress == progress
+        case .alreadyListened: return book.progress?.isFinished == true && book.progress == progress
         case .notNow: return book.isNotNow && !book.isStarted
         }
     }

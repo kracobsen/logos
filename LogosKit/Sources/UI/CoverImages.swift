@@ -22,6 +22,10 @@ public final class CoverImages {
         cache.totalCostLimit = 24 * 1024 * 1024
         return cache
     }()
+    /// The covers ``keepReady(_:maxPixelSize:)`` was last called for, and the ones of them that are decoded. Held here
+    /// too, because the cache can drop anything.
+    @ObservationIgnored private var keptKeys: Set<NSString> = []
+    @ObservationIgnored private var kept: [NSString: CachedCover] = [:]
 
     public init(database: AppDatabase, files: CoverFiles) {
         self.database = database
@@ -41,22 +45,39 @@ public final class CoverImages {
 
     /// The image already decoded for the Book at this size, of whatever version, or `nil`. Never decodes.
     public func cachedImage(forBook bookID: String, maxPixelSize: Int) -> UIImage? {
-        cache.object(forKey: Self.key(bookID, maxPixelSize))?.image
+        cached(Self.key(bookID, maxPixelSize))?.image
     }
 
     /// The Book's cover at `version`, at most `maxPixelSize` px on its longer side. Decodes on a background thread
     /// unless that version is already cached. `nil` if there's no readable file.
     public func image(forBook bookID: String, version: Int64, maxPixelSize: Int) async -> UIImage? {
         let key = Self.key(bookID, maxPixelSize)
-        if let cached = cache.object(forKey: key), cached.version == version {
+        if let cached = cached(key), cached.version == version {
             return cached.image
         }
         guard let image = await Self.decode(files.url(forBook: bookID), maxPixelSize: maxPixelSize) else {
             return nil
         }
         let cost = Int(image.size.width * image.scale * image.size.height * image.scale) * 4
-        cache.setObject(CachedCover(version: version, image: image), forKey: key, cost: cost)
+        let cover = CachedCover(version: version, image: image)
+        cache.setObject(cover, forKey: key, cost: cost)
+        if keptKeys.contains(key) { kept[key] = cover }
         return image
+    }
+
+    /// Decodes these Books' covers, so ``cachedImage(forBook:maxPixelSize:)`` has them, and holds on to them until the
+    /// next call. A Book without a cover (yet) is left out.
+    public func keepReady(_ bookIDs: [String], maxPixelSize: Int) async {
+        keptKeys = Set(bookIDs.map { Self.key($0, maxPixelSize) })
+        kept = Dictionary(uniqueKeysWithValues: keptKeys.compactMap { key in cached(key).map { (key, $0) } })
+        for bookID in bookIDs {
+            guard let version = versions[bookID] else { continue }
+            _ = await image(forBook: bookID, version: version, maxPixelSize: maxPixelSize)
+        }
+    }
+
+    private func cached(_ key: NSString) -> CachedCover? {
+        kept[key] ?? cache.object(forKey: key)
     }
 
     /// Follows the cover versions in the Store until cancelled.
