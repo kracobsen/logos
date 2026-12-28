@@ -11,12 +11,18 @@ public struct SignOutSummary: Sendable, Hashable {
     public var unsentSessionCount: Int
     /// Finished changes the Server hasn't confirmed.
     public var unsentFinishedChangeCount: Int
+    /// Want to Listen changes the Server hasn't confirmed.
+    public var unsentWantToListenChangeCount: Int
 
-    public init(downloadCount: Int, downloadBytes: Int64, unsentSessionCount: Int, unsentFinishedChangeCount: Int) {
+    public init(
+        downloadCount: Int, downloadBytes: Int64, unsentSessionCount: Int, unsentFinishedChangeCount: Int,
+        unsentWantToListenChangeCount: Int = 0
+    ) {
         self.downloadCount = downloadCount
         self.downloadBytes = downloadBytes
         self.unsentSessionCount = unsentSessionCount
         self.unsentFinishedChangeCount = unsentFinishedChangeCount
+        self.unsentWantToListenChangeCount = unsentWantToListenChangeCount
     }
 
     /// Listening that would be lost: unsent sessions or Finished changes.

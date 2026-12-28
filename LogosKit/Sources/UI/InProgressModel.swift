@@ -3,31 +3,49 @@ import Foundation
 import Observation
 import Store
 
-/// The In Progress tab: started, unfinished Books, most recently listened first.
+/// The In Progress tab: started, unfinished Books, most recently listened first, then Want to Listen, newest first.
 ///
-/// Rows are read in `init`, so the tab has real rows in its first frame, then follow the database (ADR 0001): a
-/// progress fetch or playback that changes a Book reorders the list on its own.
+/// Both are read in `init`, so the tab has real rows in its first frame, then follow the database (ADR 0001): a
+/// progress fetch or playback that changes a Book reorders the list on its own, and a Book that's started moves up
+/// from Want to Listen.
 @Observable
 public final class InProgressModel {
     public private(set) var rows: [InProgressRow]
+    /// Empty for no section.
+    public private(set) var wantToListen: [WantToListenRow]
 
     private let database: AppDatabase
+    private let clock: any Clock
 
-    public init(database: AppDatabase) {
+    public init(database: AppDatabase, clock: any Clock) {
         self.database = database
+        self.clock = clock
+        var lists = InProgressLists()
         do {
-            rows = try database.inProgressRows()
+            lists = try database.inProgressLists()
         } catch {
             log.error("Couldn't read In Progress: \(String(describing: error), privacy: .public)")
-            rows = []
+        }
+        rows = lists.inProgress
+        wantToListen = lists.wantToListen
+    }
+
+    /// Takes the Book off Want to Listen.
+    public func removeFromWantToListen(_ bookID: String) {
+        do {
+            try database.setWantToListen(false, forBook: bookID, at: clock.now)
+        } catch {
+            log.error("Couldn't change Want to Listen: \(String(describing: error), privacy: .public)")
         }
     }
 
-    /// Follows the In Progress rows in the database until cancelled.
+    /// Follows both lists in the database until cancelled.
     public func observe() async {
         do {
-            for try await rows in database.inProgressRowUpdates() {
-                self.rows = rows
+            for try await lists in database.inProgressListsUpdates() {
+                // Playback changes the rows every second, and hardly ever the list below them.
+                if rows != lists.inProgress { rows = lists.inProgress }
+                if wantToListen != lists.wantToListen { wantToListen = lists.wantToListen }
             }
         } catch {
             log.error("Stopped observing In Progress: \(String(describing: error), privacy: .public)")

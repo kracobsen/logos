@@ -16,7 +16,7 @@ public final class LaunchModel {
         didSet {
             guard identity != oldValue else { return }
             library = identity.map(makeLibrary)
-            inProgress = identity.map { _ in InProgressModel(database: database) }
+            inProgress = library.map(makeInProgress)
             series = identity.map { _ in SeriesListModel(database: database) }
             downloads = identity.map(makeDownloads)
             settings = identity.map(makeSettings)
@@ -78,7 +78,7 @@ public final class LaunchModel {
             log.error("Couldn't read the Server identity: \(String(describing: error), privacy: .public)")
         }
         library = identity.map(makeLibrary)
-        inProgress = identity.map { _ in InProgressModel(database: database) }
+        inProgress = library.map(makeInProgress)
         series = identity.map { _ in SeriesListModel(database: database) }
         downloads = identity.map(makeDownloads)
         settings = identity.map(makeSettings)
@@ -136,7 +136,11 @@ public final class LaunchModel {
     }
 
     private func makeListening(for library: LibraryModel) -> ListeningReporter {
-        ListeningReporter(outbox: library.sync.outbox, player: player)
+        ListeningReporter(outbox: library.sync.outbox, wantToListen: library.sync.wantToListen, player: player)
+    }
+
+    private func makeInProgress(for library: LibraryModel) -> InProgressModel {
+        InProgressModel(database: database, clock: library.sync.clock)
     }
 
     private func makeLibrary(for identity: ServerIdentity) -> LibraryModel {

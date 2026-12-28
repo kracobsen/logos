@@ -88,6 +88,7 @@ public struct AppDatabase: Sendable {
         registerFinishedChangesMigration(in: &migrator)
         registerServerTooOldMigration(in: &migrator)
         registerRefetchCoversMigration(in: &migrator)
+        registerWantToListenMigration(in: &migrator)
         return migrator
     }
 

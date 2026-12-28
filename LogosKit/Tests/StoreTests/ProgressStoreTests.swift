@@ -101,12 +101,12 @@ struct ProgressStoreTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let database = try AppDatabase.open(at: url)
         try database.applyLibraryList([listedBook("One")], syncedAt: now)
-        var updates = database.inProgressRowUpdates().makeAsyncIterator()
-        #expect(try await updates.next()?.isEmpty == true)
+        var updates = database.inProgressListsUpdates().makeAsyncIterator()
+        #expect(try await updates.next()?.inProgress.isEmpty == true)
 
         try database.saveProgress(progress("One", at: 10, minutesAgo: 0))
 
-        #expect(try await updates.next()?.map(\.id) == ["One"])
+        #expect(try await updates.next()?.inProgress.map(\.id) == ["One"])
     }
 
     @Test("A Book's progress follows changes")

@@ -37,6 +37,7 @@ public enum SyncOutcome: Sendable, Hashable {
 /// 1. rechecks the Server version (`/status`) and stops below 2.36;
 /// 2. stage 1: fetches the full Library list and applies it to the Store in one transaction, deleting Books the
 ///    Server no longer lists. An empty, failed or undecodable list is never applied.
+///    Then it fetches progress and, if that worked, Want to Listen (``WantToListenSync``).
 /// 3. stage 2: fetches full Book data for every Book that's behind (`LibrarySync+BookData.swift`);
 /// 4. stage 3: fetches covers that are behind (`CoverSync`).
 ///
@@ -58,6 +59,8 @@ public actor LibrarySync {
     public nonisolated let progress: ProgressSync
     /// The listening-sessions outbox, sharing this sync's `Auth`; it runs a progress fetch after each send.
     public nonisolated let outbox: SessionOutbox
+    /// Want to Listen, sharing this sync's `Auth`. Each sync sends its changes and fetches it, after the progress fetch.
+    public nonisolated let wantToListen: WantToListenSync
     /// Needs sign-in and Server too old, signing in again and the token side of signing out, sharing this sync's
     /// `Auth`.
     public nonisolated let connection: Connection
@@ -73,14 +76,17 @@ public actor LibrarySync {
         progress = ProgressSync(database: database, api: api, auth: auth, connection: connection)
         outbox = SessionOutbox(
             database: database, api: api, auth: auth, clock: clock, progress: progress, connection: connection)
+        wantToListen = WantToListenSync(
+            database: database, api: api, auth: auth, clock: clock, connection: connection)
     }
 
     /// Syncs, or joins the sync already running.
     public func sync(_ trigger: SyncTrigger) async -> SyncOutcome {
         if let running { return await running.value }
         if trigger == .foreground, !isDueOnForeground() {
-            // Progress has no 15-minute gate: every return to the foreground picks it up.
+            // Progress has no 15-minute gate: every return to the foreground picks it up. Want to Listen is only sent.
             _ = await progress.fetch()
+            await wantToListen.send()
             return .notNeeded
         }
         let task = Task { await run() }
@@ -120,7 +126,9 @@ public actor LibrarySync {
         let outcome = await applyList(of: identity)
         if outcome == .synced || outcome == .failed {
             // After stage 1 (so Books new in this list get their progress too) and before the slower stages.
-            _ = await progress.fetch()
+            if case .fetched = await progress.fetch() {
+                await wantToListen.sync()
+            }
         }
         guard outcome == .synced else { return outcome }
         // Stage 2: full Book data. Only a rejected sign-in changes the outcome.

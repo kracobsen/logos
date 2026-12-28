@@ -2,8 +2,8 @@ import Domain
 import Playback
 import SwiftUI
 
-/// The In Progress tab: started, unfinished Books, most recently listened first. A row opens the Book's detail; its
-/// trailing button starts the Book's Download, or resumes it once downloaded.
+/// The In Progress tab: started, unfinished Books, most recently listened first, with Want to Listen below them. A row
+/// opens the Book's detail; its trailing button starts the Book's Download, or plays it once downloaded.
 struct InProgressView: View {
     let model: InProgressModel
     /// Book details open through the Library (its Store and sync).
@@ -13,30 +13,39 @@ struct InProgressView: View {
     @Environment(DownloadsModel.self) private var downloads: DownloadsModel?
 
     var body: some View {
-        List(model.rows) { row in
-            HStack(spacing: 12) {
-                Button {
-                    opener.open(row.id)
-                } label: {
-                    InProgressRowView(row: row)
+        List {
+            ForEach(model.rows) { row in
+                HStack(spacing: 12) {
+                    Button {
+                        opener.open(row.id)
+                    } label: {
+                        InProgressRowView(row: row)
+                    }
+                    .foregroundStyle(.primary)
+                    Group {
+                        if downloads?.isDamagedNotOnServer(row.id, isNotOnServer: row.isNotOnServer) == true {
+                            // It can't be downloaded again: Book detail offers Remove Download.
+                            DamagedNotOnServerLabel(compact: true)
+                        } else {
+                            // Starts the Download, or resumes a downloaded Book.
+                            DownloadButton(bookID: row.id, size: 0, compact: true, resumes: true)
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                    .frame(width: 44, height: 44)
                 }
-                .foregroundStyle(.primary)
-                Group {
-                    if downloads?.isDamagedNotOnServer(row.id, isNotOnServer: row.isNotOnServer) == true {
-                        // It can't be downloaded again: Book detail offers Remove Download.
-                        DamagedNotOnServerLabel(compact: true)
-                    } else {
-                        // Starts the Download, or resumes a downloaded Book.
-                        DownloadButton(bookID: row.id, size: 0, compact: true, resumes: true)
-                            .buttonStyle(.borderless)
+            }
+            if !model.wantToListen.isEmpty {
+                Section("Want to Listen") {
+                    ForEach(model.wantToListen) { row in
+                        wantToListenRow(row)
                     }
                 }
-                .frame(width: 44, height: 44)
             }
         }
         .listStyle(.plain)
         .overlay {
-            if model.rows.isEmpty {
+            if model.rows.isEmpty, model.wantToListen.isEmpty {
                 ContentUnavailableView(
                     "Nothing in progress",
                     systemImage: "play.circle",
@@ -49,6 +58,80 @@ struct InProgressView: View {
             BookDetailView(model: library.detail(for: route.bookID), onAppear: opener.detailAppeared)
         }
         .onAppear { launch?.end() }
+    }
+
+    private func wantToListenRow(_ row: WantToListenRow) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                opener.open(row.id)
+            } label: {
+                WantToListenRowView(row: row)
+            }
+            .foregroundStyle(.primary)
+            // Starts the Download, or plays a downloaded Book.
+            DownloadButton(bookID: row.id, size: 0, compact: true)
+                .buttonStyle(.borderless)
+                .frame(width: 44, height: 44)
+        }
+        .swipeActions(edge: .trailing) {
+            Button("Remove", systemImage: "bookmark.slash", role: .destructive) {
+                model.removeFromWantToListen(row.id)
+            }
+            .accessibilityLabel(WantToListenToggle.remove.title)
+        }
+    }
+}
+
+/// One Want to Listen row: cover, then title, author and duration on their own lines. Bounded height.
+struct WantToListenRowView: View {
+    let row: WantToListenRow
+
+    var body: some View {
+        HStack(spacing: 12) {
+            CoverView(bookID: row.id, side: 48)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(row.title)
+                    .font(.body)
+                    .lineLimit(1)
+                Group {
+                    if !row.authorName.isEmpty {
+                        Text(row.authorName)
+                    }
+                    if row.duration > 0 {
+                        Text(hoursAndMinutes(row.duration))
+                            .monospacedDigit()
+                    }
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Book detail's bookmark icon beside the Finished icon: adds the Book to Want to Listen or takes it off.
+struct WantToListenButton: View {
+    let model: BookDetailModel
+
+    var body: some View {
+        if let toggle = model.wantToListenToggle {
+            Button {
+                model.toggleWantToListen()
+            } label: {
+                // As wide as the Finished icon, so the two circles are the same size.
+                Image(systemName: "checkmark.circle")
+                    .hidden()
+                    .overlay {
+                        Image(systemName: toggle.systemImage)
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+            }
+            .bookDetailIcon()
+            .accessibilityLabel(toggle.title)
+        }
     }
 }
 
