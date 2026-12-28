@@ -53,7 +53,8 @@ echo "  $(git log -1 --format='%h %s (%cr)' "$remote")"
 echo "  $bundle_id version $version, build number set by Xcode Cloud"
 
 if [ "$yes" = false ]; then
-    read -r -p "Start the build? [y/N] " answer
+    # No input (e.g. run without a terminal) counts as no.
+    read -r -p "Start the build? [y/N] " answer || answer=
     case "$answer" in
         y | Y | yes) ;;
         *) echo "Not started."; exit 1 ;;
