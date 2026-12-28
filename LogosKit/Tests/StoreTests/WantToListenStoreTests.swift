@@ -362,7 +362,7 @@ struct WantToListenStoreTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         do {
             let pool = try DatabasePool(path: url.path(percentEncoded: false))
-            try AppDatabase.migrator.migrate(pool, upTo: "v7-server-too-old")
+            try AppDatabase.migrator.migrate(pool, upTo: "v8-refetch-covers")
             try pool.write { db in
                 try ListedBookRecord(listedBook("Kept", id: "kept")).insert(db)
                 try ProgressRecord(

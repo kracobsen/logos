@@ -18,6 +18,15 @@ public struct CoverToFetch: Sendable, Hashable {
 }
 
 extension AppDatabase {
+    /// Migration `v8-refetch-covers`: puts every fetched cover behind, so the next sync fetches it again at 900 px
+    /// (they were 600). Version 0, not NULL: no Book's `updatedAt` is 0, and a Book without a version shows no cover,
+    /// so the old one stays on screen until the new one replaces it. Not on Server Books keep the cover they have.
+    static func registerRefetchCoversMigration(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("v8-refetch-covers") { db in
+            try db.execute(sql: "UPDATE book SET coverVersion = 0 WHERE coverVersion IS NOT NULL")
+        }
+    }
+
     /// The id of every Book in the Store.
     public func bookIDs() throws -> Set<String> {
         try pool.read { db in try Set(String.fetchAll(db, sql: "SELECT id FROM book")) }

@@ -22,9 +22,9 @@ struct WantToListenChangeRecord: Codable, FetchableRecord, TableRecord {
 ///
 /// None of its tables refer to `book`: the list can name a Book the Library doesn't have yet.
 extension AppDatabase {
-    /// Migration `v8-want-to-listen`.
+    /// Migration `v9-want-to-listen`.
     static func registerWantToListenMigration(in migrator: inout DatabaseMigrator) {
-        migrator.registerMigration("v8-want-to-listen") { db in
+        migrator.registerMigration("v9-want-to-listen") { db in
             // One row at most (id is always 1): the playlist Logos follows, and the ETag of the list as stored.
             try db.create(table: "wantToListenPlaylist") { table in
                 table.primaryKey("id", .integer).check { $0 == 1 }

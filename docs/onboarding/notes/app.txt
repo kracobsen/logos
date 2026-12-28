@@ -123,7 +123,7 @@ Generates silent mono AAC audio with AVFoundation, one second at a time, so the 
 
 !ios `AVAudioFile` and `AVAudioPCMBuffer` come from AVFoundation, Apple's media framework ([[#primer-avfoundation]]). A new PCM buffer is zero-filled, which is silence. The `do { }` block scopes the file so it is closed (and finished writing) when the block ends.
 --- 161-180
-Draws a few coloured 600 × 600 JPEG covers with `UIGraphicsImageRenderer` (UIKit), reused in a cycle across the Books.
+Draws a few 900 × 900 JPEG covers, about as detailed as real ones, with `UIGraphicsImageRenderer` (UIKit), reused in a cycle across the Books.
 
 === LogosKit/Package.swift
 The Swift package manifest for LogosKit: every module, its dependencies, the shared compiler settings and the test targets. This file *is* the module graph; see [[#module-graph]] and [[#primer-spm]].
