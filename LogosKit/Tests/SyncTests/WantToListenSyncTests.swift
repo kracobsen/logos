@@ -504,11 +504,17 @@ struct WantToListenSyncTests {
         private let times = Mutex<[Date]>([])
         var all: [Date] { times.withLock { $0 } }
 
-        init(_ fixture: SignedInFixture) {
+        /// - Parameter duringFirst: runs while the first change is under way.
+        init(_ fixture: SignedInFixture, duringFirst: @escaping @Sendable () throws(ServerAPIError) -> Void = {}) {
             let clock = fixture.clock
             fixture.server.beforeHandling { [weak self] request throws(ServerAPIError) in
                 switch request {
-                case .addToPlaylist, .removeFromPlaylist: self?.times.withLock { $0.append(clock.now) }
+                case .addToPlaylist, .removeFromPlaylist:
+                    let count = self?.times.withLock { times in
+                        times.append(clock.now)
+                        return times.count
+                    }
+                    if count == 1 { try duringFirst() }
                 default: break
                 }
             }
@@ -519,6 +525,11 @@ struct WantToListenSyncTests {
         for _ in 0..<1000 where try !condition() {
             try? await Task.sleep(for: .milliseconds(10))
         }
+    }
+
+    /// The change has been noticed, and the minute is running.
+    func timerStarted(_ fixture: SignedInFixture) async {
+        await eventually { fixture.clock.sleeperCount == 1 }
     }
 
     @Test("Changes are sent together, 60 seconds after the first of them, and at most once a minute")
@@ -550,6 +561,36 @@ struct WantToListenSyncTests {
         await fixture.clock.advance(by: .seconds(1))
         await eventually { fixture.serverList == ["a", "b", "c"] }
         #expect(times.all == [start.addingTimeInterval(60), start.addingTimeInterval(130)])
+    }
+
+    @Test("A change made while another trigger is sending waits a full minute from that send")
+    func addedDuringRefresh() async throws {
+        let fixture = try await SignedInFixture()
+        try fixture.haveBooks(["a", "b"])
+        fixture.haveList([])
+        let list = fixture.wantToListenSync()
+        #expect(await list.sync() == .synced)
+        let start = fixture.clock.now
+        let (database, refreshed) = (fixture.database, fixture.roundedNow.addingTimeInterval(50))
+        let times = SendTimes(fixture) { () throws(ServerAPIError) in
+            try? database.setWantToListen(true, forBook: "b", at: refreshed)
+        }
+        let running = Task { await list.sendOnChanges() }
+        defer { running.cancel() }
+        try fixture.want("a")
+        await timerStarted(fixture)
+        await fixture.clock.advance(by: .seconds(50))
+
+        #expect(await list.sync() == .synced)
+        #expect(try fixture.unsentList == ["+b"])
+        await fixture.clock.advance(by: .seconds(10))
+        await timerStarted(fixture)
+        await fixture.clock.advance(by: .seconds(49))
+        #expect(times.all == [start.addingTimeInterval(50)])
+        await fixture.clock.advance(by: .seconds(1))
+        await eventually { fixture.serverList == ["a", "b"] }
+
+        #expect(times.all == [start.addingTimeInterval(50), start.addingTimeInterval(110)])
     }
 
     @Test("A failed send isn't tried again until the next trigger or change")

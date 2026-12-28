@@ -92,16 +92,24 @@ public actor WantToListenSync {
     }
 
     private func startTimer(from change: Date) {
-        // A change can be noticed late (left from before a relaunch), and is as old as the progress that made it.
-        let due = max(change, lastSend ?? .distantPast).addingTimeInterval(
-            TimeInterval(Self.sendInterval.components.seconds))
-        let wait = min(.seconds(max(due.timeIntervalSince(clock.now), 0)), Self.sendInterval)
         timer = Task { [clock] in
-            do { try await clock.sleep(for: wait) } catch { return }
-            guard !Task.isCancelled else { return }
+            var countedFrom: Date?
+            repeat {
+                countedFrom = lastSend
+                do { try await clock.sleep(for: timeLeft(from: change)) } catch { return }
+                guard !Task.isCancelled else { return }
+            } while lastSend != countedFrom  // another trigger has sent since: a minute from then
             timer = nil
             await send()
         }
+    }
+
+    /// How long until a change made at `change` may be sent.
+    private func timeLeft(from change: Date) -> Duration {
+        // A change can be noticed late (left from before a relaunch), and is as old as the progress that made it.
+        let due = max(change, lastSend ?? .distantPast).addingTimeInterval(
+            TimeInterval(Self.sendInterval.components.seconds))
+        return min(.seconds(max(due.timeIntervalSince(clock.now), 0)), Self.sendInterval)
     }
 
     private func stopTimer() {
