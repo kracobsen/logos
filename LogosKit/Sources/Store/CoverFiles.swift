@@ -1,7 +1,7 @@
 import Foundation
 
-/// The cover files: one ~600 px JPEG per Book, in a directory excluded from backups (the Server can always send them
-/// again). A Download shares the same file.
+/// The cover files: one 900 px wide JPEG per Book, in a directory excluded from backups (the Server can always send
+/// them again). A Download shares the same file.
 ///
 /// Which cover a file holds is tracked in the database (the Book's `coverVersion`), not here. Files are written
 /// atomically, so a reader sees the old cover or the new one, never part of one. Safe to use from any thread.

@@ -8,12 +8,9 @@ enum Requests {
     }
 
     static func logIn(_ server: URL, username: String, password: String) -> URLRequest {
-        var request = URLRequest(url: server.appending(path: "login"))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var request = json("POST", server.appending(path: "login"), ["username": username, "password": password])
         // Must be exactly "true": otherwise the refresh token goes into a cookie instead of the body.
         request.setValue("true", forHTTPHeaderField: "x-return-tokens")
-        request.httpBody = try? JSONEncoder().encode(["username": username, "password": password])
         return request
     }
 
@@ -45,21 +42,31 @@ enum Requests {
         authorized(URLRequest(url: server.appending(path: "api/me/progress")), accessToken)
     }
 
-    /// The width covers are fetched at: about 600 px, enough for detail and the lock screen, downscaled for rows.
-    static let coverWidth = 600
-
     static func cover(ofBook bookID: String, on server: URL, accessToken: String) -> URLRequest {
         // `format=jpeg`: otherwise URLSession's `Accept: */*` gets WebP.
         let url = server.appending(path: "api/items").appending(path: bookID).appending(path: "cover")
             .appending(queryItems: [
-                URLQueryItem(name: "width", value: String(coverWidth)), URLQueryItem(name: "format", value: "jpeg"),
+                URLQueryItem(name: "width", value: String(CoverSize.width)),
+                URLQueryItem(name: "format", value: "jpeg"),
             ])
         return authorized(URLRequest(url: url), accessToken)
     }
 
-    private static func authorized(_ request: URLRequest, _ accessToken: String) -> URLRequest {
+    /// The request with the access token, which all but signing in and out need.
+    static func authorized(_ request: URLRequest, _ accessToken: String) -> URLRequest {
         var request = request
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    /// A request that sends `body` as JSON, its keys sorted.
+    static func json(_ method: String, _ url: URL, _ body: some Encodable) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        request.httpBody = try? encoder.encode(body)
         return request
     }
 }
@@ -208,7 +215,7 @@ enum Responses {
         }
     }
 
-    private static func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws(ServerAPIError) -> T {
+    static func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws(ServerAPIError) -> T {
         do {
             return try JSONDecoder().decode(type, from: data)
         } catch {

@@ -2,12 +2,13 @@ import Domain
 import Playback
 import SwiftUI
 
-/// The app's root once signed in: the four-tab shell, opening on In Progress. It runs the sync triggers: launch
+/// The app's root once signed in: the five-tab shell, opening on In Progress. It runs the sync triggers: launch
 /// (after the first frame) and return to the foreground.
 public struct RootView: View {
     let library: LibraryModel
     let inProgress: InProgressModel
     let series: SeriesListModel
+    let explore: ExploreModel
     let launch: LaunchSignpost?
     let covers: CoverImages?
     let downloads: DownloadsModel?
@@ -16,6 +17,7 @@ public struct RootView: View {
     let listening: ListeningReporter?
     let signInAgain: SignInAgainModel?
     @State private var selection: AppTab = .inProgress
+    @State private var openingExplore = ExploreSignpost()
     @State private var showsSettings = false
     @Environment(\.scenePhase) private var scenePhase
 
@@ -23,6 +25,7 @@ public struct RootView: View {
         library: LibraryModel,
         inProgress: InProgressModel,
         series: SeriesListModel,
+        explore: ExploreModel,
         launch: LaunchSignpost? = nil,
         covers: CoverImages? = nil,
         downloads: DownloadsModel? = nil,
@@ -34,6 +37,7 @@ public struct RootView: View {
         self.library = library
         self.inProgress = inProgress
         self.series = series
+        self.explore = explore
         self.launch = launch
         self.covers = covers
         self.downloads = downloads
@@ -43,8 +47,18 @@ public struct RootView: View {
         self.signInAgain = signInAgain
     }
 
+    /// The tab on screen. Opening Explore is timed from here, where the tap comes in.
+    private var chosenTab: Binding<AppTab> {
+        Binding {
+            selection
+        } set: { tab in
+            if tab == .explore, selection != .explore { openingExplore.begin() }
+            selection = tab
+        }
+    }
+
     public var body: some View {
-        TabView(selection: $selection) {
+        TabView(selection: chosenTab) {
             ForEach(AppTab.allCases, id: \.self) { tab in
                 Tab(tab.title, systemImage: tab.systemImage, value: tab) {
                     NavigationStack {
@@ -63,6 +77,8 @@ public struct RootView: View {
                                     ContentUnavailableView(tab.title, systemImage: tab.systemImage)
                                         .navigationTitle(tab.title)
                                 }
+                            case .explore:
+                                ExploreView(model: explore, opening: openingExplore)
                             }
                         }
                         .safeAreaInset(edge: .top, spacing: 0) {
@@ -114,6 +130,7 @@ public struct RootView: View {
                     await downloads?.resume()
                 }
                 group.addTask { await library.syncOnLaunch() }
+                group.addTask { await explore.prepare() }
             }
         }
         .onChange(of: scenePhase) { old, new in

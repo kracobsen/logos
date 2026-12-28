@@ -13,6 +13,7 @@ public enum BudgetedPath: CaseIterable, Sendable {
     case searchKeystroke
     case sortChange
     case tapBookToDetail
+    case tapExploreToFirstCard
     case playLoadedBook
     case playOtherBook
     case seekToAudio
@@ -30,6 +31,7 @@ public enum BudgetedPath: CaseIterable, Sendable {
         case .searchKeystroke: "SearchKeystroke"
         case .sortChange: "SortChange"
         case .tapBookToDetail: "TapBookToDetail"
+        case .tapExploreToFirstCard: "TapExploreToFirstCard"
         case .playLoadedBook: "PlayLoadedBook"
         case .playOtherBook: "PlayOtherBook"
         case .seekToAudio: "SeekToAudio"

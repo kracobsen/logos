@@ -11,7 +11,7 @@ import Testing
     .enabled(if: IntegrationServer.isConfigured, "run scripts/integration-test.sh")
 )
 struct CoverSyncIntegrationTests {
-    @Test("A sync stores The First Light's cover as a JPEG of at most 600 px, and no file for the Books without one")
+    @Test("A sync stores The First Light's cover as a JPEG 900 px wide, and no file for the Books without one")
     func syncsCovers() async throws {
         let server = try IntegrationServer.current()
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -37,7 +37,7 @@ struct CoverSyncIntegrationTests {
         let properties = try #require(
             CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
         let width = try #require(properties[kCGImagePropertyPixelWidth] as? Int)
-        #expect(width > 0 && width <= 600)
+        #expect(width == 900)
         #expect(try database.coversBehind().isEmpty)
         #expect(try database.coverVersions().keys.sorted() == [firstLight.id])
     }

@@ -19,7 +19,8 @@ extension AppDatabase {
             let finished = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM finishedChange") ?? 0
             return SignOutSummary(
                 downloadCount: downloads, downloadBytes: bytes, unsentSessionCount: sessions,
-                unsentFinishedChangeCount: finished)
+                unsentFinishedChangeCount: finished,
+                unsentWantToListenChangeCount: try WantToListenChangeRecord.fetchCount(db))
         }
     }
 

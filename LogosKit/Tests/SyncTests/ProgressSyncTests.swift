@@ -173,7 +173,7 @@ struct ProgressSyncTests {
         print("Fetching and applying progress for 3000 Books took \(ContinuousClock.now - started)")
 
         #expect(outcome == .fetched(changedBookIDs: Set(ids)))
-        #expect(try fixture.database.inProgressRows().count == 3000)
+        #expect(try fixture.database.inProgressLists().inProgress.count == 3000)
     }
 }
 

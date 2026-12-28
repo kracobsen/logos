@@ -29,6 +29,12 @@ public final class TestClock: Clock {
         state.withLock { $0.now }
     }
 
+    /// How many sleeps are under way. A test waits for it before ``advance(by:)`` when what it tests starts its timer
+    /// some time later (after hearing from the database, say): time that has passed by then isn't slept.
+    public var sleeperCount: Int {
+        state.withLock { $0.sleepers.count }
+    }
+
     public func sleep(for duration: Duration) async throws {
         try Task.checkCancellation()
         let id = state.withLock { state in

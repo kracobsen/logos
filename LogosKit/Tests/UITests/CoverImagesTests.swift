@@ -20,13 +20,13 @@ struct CoverImagesTests {
             [book("1", updatedAt: 5), book("2", updatedAt: 6)], syncedAt: Date(timeIntervalSince1970: 1_800_000_000))
     }
 
-    /// A 600 x 600 px JPEG, like the ones the Server sends.
+    /// A 900 x 900 px JPEG, like the ones the Server sends.
     static let jpeg: Data = {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let image = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 600), format: format).image { context in
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 900), format: format).image { context in
             UIColor.systemTeal.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 600, height: 600))
+            context.fill(CGRect(x: 0, y: 0, width: 900, height: 900))
         }
         return image.jpegData(compressionQuality: 0.8)!
     }()
@@ -95,6 +95,34 @@ struct CoverImagesTests {
 
         #expect(new != nil)
         #expect(new !== old)
+    }
+
+    @Test("A cover that's kept ready is still decoded after browsing many others; the next call lets it go")
+    func keptReady() async throws {
+        let others = (1...20).map { "other-\($0)" }
+        try database.applyLibraryList(
+            (["1", "2"] + others).map { book($0, updatedAt: 5) }, syncedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        for id in ["1"] + others { try saveCover(id, version: 5) }
+        let images = CoverImages(database: database, files: files)
+
+        // "2" has no cover yet.
+        await images.keepReady(["1", "2"], maxPixelSize: 900)
+        let ready = try #require(images.cachedImage(forBook: "1", maxPixelSize: 900))
+        #expect(ready.size.width * ready.scale == 900)
+        for id in others { _ = await images.image(forBook: id, version: 5, maxPixelSize: 900) }
+
+        #expect(images.cachedImage(forBook: "1", maxPixelSize: 900) === ready)
+    }
+
+    @Test("A new version of a cover that's kept ready takes its place")
+    func keptReadyNewVersion() async throws {
+        try saveCover("1", version: 5)
+        let images = CoverImages(database: database, files: files)
+        await images.keepReady(["1"], maxPixelSize: 900)
+
+        let new = await images.image(forBook: "1", version: 7, maxPixelSize: 900)
+
+        #expect(images.cachedImage(forBook: "1", maxPixelSize: 900) === new)
     }
 
     @Test("The launch file check sends a Book whose cover file is missing back to be fetched")

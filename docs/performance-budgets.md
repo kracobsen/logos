@@ -26,7 +26,7 @@ The tests are in `LogosUITests/*PerformanceTests.swift`. Each measures 5 runs.
    Narrow with `-only-testing:LogosUITests/LibraryPerformanceTests` (or `.../LibraryPerformanceTests/testSortChange`). In Xcode: choose the `LogosPerformance` scheme and the iPhone, then Product › Test.
 3. Print the median and worst run of each metric: `scripts/perf-results.sh <result>.xcresult`. Record them in the PR description next to the budget (median, and worst where the table has a ceiling). To keep a baseline in Xcode, open the result, select the test and choose Set Baseline (baselines are per device and stay out of git).
 
-The data comes from test launches (`Logos/TestLaunch.swift`): `library940` and `library3000` are generated Libraries (`FixtureLibrary`, the same every time: titles over every index letter, about a third in Series, 90 % with covers, about 18 % started or Finished, and 3 short downloaded Books with real silent audio), signed in to an offline fake Server. The first launch of a run makes the data (which takes a while for 3000 Books); measured launches reuse it. The generated 940 stands in for the real 940-Book Library; to measure on the real one, sign in to your Server with a Release build and use Instruments (Logos › Budgets signposts).
+The data comes from test launches (`Logos/TestLaunch.swift`): `library940` and `library3000` are generated Libraries (`FixtureLibrary`, the same every time: titles over every index letter, about a third in Series, 90 % with covers (900 px, in as much detail as real ones, so decoding them takes as long), about 18 % started or Finished, 50 Books on Want to Listen, and 3 short downloaded Books with real silent audio), signed in to an offline fake Server. The first launch of a run makes the data (which takes a while for 3000 Books); measured launches reuse it. The generated 940 stands in for the real 940-Book Library; to measure on the real one, sign in to your Server with a Release build and use Instruments (Logos › Budgets signposts).
 
 | Test | Budget | Data |
 |---|---|---|
@@ -39,6 +39,8 @@ The data comes from test launches (`Logos/TestLaunch.swift`): `library940` and `
 | `LibraryPerformanceTests/testSearchKeystroke` | Search keystroke → updated list | 3000 |
 | `LibraryPerformanceTests/testSortChange` | Sort change (Title ↔ Author) | 3000 |
 | `LibraryPerformanceTests/testTapBookToDetail` | Tap Book → detail | 3000 |
+| `ExplorePerformanceTests/testOpenExplore` | Tap Explore → first card on screen, with its cover (`TapExploreToFirstCard` signpost: from the tap to the frame that shows the card with its cover) | 3000 |
+| `ExplorePerformanceTests/testSwipeTurnAndUndoHitches` | Swipe, turn over and undo a card (`XCTHitchMetric`: the scroll metric doesn't see the cards), and Memory while browsing (peak physical memory) | 3000 |
 | `PlayerPerformanceTests/testPlayLoadedBook` | Play, Book already loaded → audio | 940 |
 | `PlayerPerformanceTests/testPlayOtherBook` | Play, another downloaded Book → audio | 940 |
 | `PlayerPerformanceTests/testSkipToAudio` | Seek / skip / Chapter jump → audio | 940 |
@@ -60,6 +62,8 @@ Not covered by a test, measured by hand: first sync after sign-in (needs a real 
 | Search keystroke → updated list | ≤ 50 ms | — | 3000 |
 | Sort change | ≤ 100 ms | — | 3000 |
 | Tap Book → detail | ≤ 100 ms | — | 940 |
+| Swipe, turn over and undo a card (hitch ratio) | < 5 ms/s | — | 3000 |
+| Tap Explore → first card on screen, with its cover | ≤ 100 ms | — | 3000 |
 | Play, Book already loaded → audio | ≤ 150 ms | ≤ 300 ms | — |
 | Play, another downloaded Book → audio | ≤ 500 ms | ≤ 800 ms | — |
 | Seek / skip / Chapter jump → UI | same frame | — | — |

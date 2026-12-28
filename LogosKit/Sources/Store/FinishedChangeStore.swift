@@ -42,10 +42,7 @@ extension AppDatabase {
     /// Writes a local progress change (a Player write or Finished by hand), and queues a Finished change when it
     /// changes the Book's Finished state. Fetched progress doesn't come through here: it's the Server's already.
     static func writeLocalProgress(_ progress: BookProgress, _ db: Database) throws {
-        let wasFinished =
-            try Bool.fetchOne(db, sql: "SELECT isFinished FROM progress WHERE bookID = ?", arguments: [progress.bookID])
-            ?? false
-        try ProgressRecord(progress).upsert(db)
+        let wasFinished = try writeProgress(progress, db)
         guard progress.isFinished != wasFinished else { return }
         let change = FinishedChange(
             bookID: progress.bookID, isFinished: progress.isFinished, position: progress.position,

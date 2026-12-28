@@ -85,13 +85,21 @@ extension AppDatabase {
     /// Saves one Book's progress from a position write, and records it in the listening sessions
     /// (``ListeningSessions/recording(_:isPlaying:open:newID:)``), in one transaction.
     ///
-    /// - Parameter isPlaying: whether the Book is playing after this write.
-    public func saveProgress(_ progress: BookProgress, listening isPlaying: Bool) throws {
+    /// - Parameters:
+    ///   - isPlaying: whether the Book is playing after this write.
+    ///   - check: what has to be true of the Book for it.
+    /// - Returns: whether it was written: `false` if `check` didn't hold.
+    @discardableResult
+    public func saveProgress(
+        _ progress: BookProgress, listening isPlaying: Bool, if check: ExploreBook.Check? = nil
+    ) throws -> Bool {
         try pool.write { db in
+            guard try Self.passes(check, db, bookID: progress.bookID) else { return false }
             try Self.writeLocalProgress(progress, db)
             let open = try ListeningSessionRecord.filter(Column("isOpen") == true).fetchAll(db)
             let changed = ListeningSessions.recording(progress, isPlaying: isPlaying, open: open.map(\.session))
             try Self.writeSessions(changed, db)
+            return true
         }
     }
 

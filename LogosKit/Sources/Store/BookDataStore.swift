@@ -127,8 +127,8 @@ extension AppDatabase {
             let row = try Row.fetchOne(
                 db,
                 sql: """
-                    SELECT title, subtitle, authorName, narratorName, description, publishedYear, duration, size,
-                        hasCover, updatedAt, fullDataVersion, notOnServer
+                    SELECT title, subtitle, authorName, narratorName, description, publishedYear, genres, duration,
+                        size, hasCover, updatedAt, fullDataVersion, notOnServer
                     FROM book WHERE id = ?
                     """,
                 arguments: [id])
@@ -154,6 +154,7 @@ extension AppDatabase {
             arguments: [id]
         ).map { SeriesMembership(seriesID: $0["seriesID"], name: $0["name"], sequence: $0["sequence"]) }
         let title: String = row["title"]
+        let genres: String = row["genres"]
         let duration: Double = row["duration"]
         let fullDataVersion: Int64? = row["fullDataVersion"]
         let updatedAt: Int64 = row["updatedAt"]
@@ -165,6 +166,7 @@ extension AppDatabase {
             narratorName: row["narratorName"],
             description: row["description"],
             publishedYear: row["publishedYear"],
+            genres: try JSONDecoder().decode([String].self, from: Data(genres.utf8)),
             duration: duration,
             size: row["size"],
             hasCover: row["hasCover"],

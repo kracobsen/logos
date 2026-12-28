@@ -51,7 +51,18 @@ public struct AppliedProgress: Sendable, Hashable {
 extension AppDatabase {
     /// Saves one Book's progress, replacing what was there.
     public func saveProgress(_ progress: BookProgress) throws {
-        try pool.write { db in try ProgressRecord(progress).upsert(db) }
+        try pool.write { db in _ = try Self.writeProgress(progress, db) }
+    }
+
+    /// Writes one Book's progress, and takes it off Want to Listen if that starts or finishes it. Returns whether it
+    /// was Finished before.
+    static func writeProgress(_ progress: BookProgress, _ db: Database) throws -> Bool {
+        let wasFinished =
+            try Bool.fetchOne(db, sql: "SELECT isFinished FROM progress WHERE bookID = ?", arguments: [progress.bookID])
+            ?? false
+        try ProgressRecord(progress).upsert(db)
+        try leaveWantToListen(db, after: progress, wasFinished: wasFinished)
+        return wasFinished
     }
 
     /// The Book's progress, or `nil` if it has none.
@@ -66,7 +77,7 @@ extension AppDatabase {
 
     /// Applies progress fetched from the Server in one transaction, by ``ProgressMerge``: last-writer-wins on when the
     /// user acted, and only real changes are written. Records for Books not in the Library are ignored, and so are
-    /// Books with unsent outbox entries. Nothing is ever deleted.
+    /// Books with unsent sessions or a Finished change. Nothing is ever deleted.
     @discardableResult
     public func applyFetchedProgress(_ records: [FetchedProgress]) throws -> AppliedProgress {
         let adopted = try pool.write { db in
@@ -75,12 +86,15 @@ extension AppDatabase {
             for record in try ProgressRecord.fetchAll(db) {
                 local[record.bookID] = record.progress
             }
-            // A Book with unsent outbox entries keeps its local progress; it's compared again once they're confirmed.
+            // A Book with unsent sessions or a Finished change keeps its local progress; it's compared again once
+            // they're confirmed. A Want to Listen change doesn't hold it.
             let unsent = try Self.bookIDsWithUnsentEntries(db)
             var adopted: [String: BookProgress] = [:]
             for fetched in records where books.contains(fetched.bookID) && !unsent.contains(fetched.bookID) {
                 guard let progress = ProgressMerge.adopting(fetched, over: local[fetched.bookID]) else { continue }
                 try ProgressRecord(progress).upsert(db)
+                try Self.leaveWantToListen(
+                    db, after: progress, wasFinished: local[fetched.bookID]?.isFinished ?? false)
                 local[fetched.bookID] = progress
                 adopted[fetched.bookID] = progress
             }
@@ -92,21 +106,12 @@ extension AppDatabase {
         return AppliedProgress(changedBookIDs: Set(adopted.keys))
     }
 
-    /// The In Progress Books in the Library (started, not Finished), most recently changed first.
-    public func inProgressRows() throws -> [InProgressRow] {
-        try pool.read(Self.fetchInProgressRows)
-    }
-
-    /// The In Progress rows now, then again after each change.
-    public func inProgressRowUpdates() -> AsyncThrowingStream<[InProgressRow], any Error> {
-        observe(Self.fetchInProgressRows)
-    }
-
     static func fetchProgress(_ db: Database, bookID: String) throws -> BookProgress? {
         try ProgressRecord.fetchOne(db, key: bookID)?.progress
     }
 
-    @Sendable static func fetchInProgressRows(_ db: Database) throws -> [InProgressRow] {
+    /// The In Progress Books in the Library (started, not Finished), most recently changed first.
+    static func fetchInProgressRows(_ db: Database) throws -> [InProgressRow] {
         try Row.fetchAll(
             db,
             sql: """

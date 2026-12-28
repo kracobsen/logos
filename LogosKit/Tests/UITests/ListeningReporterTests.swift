@@ -93,7 +93,9 @@ struct ListeningReporterTests {
     }
 
     func reporter(_ player: Player?) -> ListeningReporter {
-        ListeningReporter(outbox: sync.outbox, player: player, connectivity: connectivity, backgroundTasks: tasks)
+        ListeningReporter(
+            outbox: sync.outbox, wantToListen: sync.wantToListen, player: player, connectivity: connectivity,
+            backgroundTasks: tasks)
     }
 
     var sends: Int {

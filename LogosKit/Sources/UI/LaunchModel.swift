@@ -15,13 +15,7 @@ public final class LaunchModel {
     public private(set) var identity: ServerIdentity? {
         didSet {
             guard identity != oldValue else { return }
-            library = identity.map(makeLibrary)
-            inProgress = identity.map { _ in InProgressModel(database: database) }
-            series = identity.map { _ in SeriesListModel(database: database) }
-            downloads = identity.map(makeDownloads)
-            settings = identity.map(makeSettings)
-            listening = library.map(makeListening)
-            makeConnectionModels()
+            makeModels()
         }
     }
     /// The Library tab's model, while signed in.
@@ -30,6 +24,10 @@ public final class LaunchModel {
     public private(set) var inProgress: InProgressModel?
     /// The Series tab's model, while signed in.
     public private(set) var series: SeriesListModel?
+    /// The Explore tab's model, while signed in: the deck starts again with each launch and each sign-in.
+    public private(set) var explore: ExploreModel?
+    /// The Books' covers, while signed in: nothing decoded from the old Library is left after signing out.
+    public private(set) var coverImages: CoverImages?
     /// Downloads (the Downloaded tab, Download buttons), while signed in.
     public private(set) var downloads: DownloadsModel?
     /// The listening-sessions outbox's send triggers, while signed in.
@@ -54,7 +52,7 @@ public final class LaunchModel {
     ///   - makeDownloader: gives the Downloads for a signed-in identity. Without it, Download buttons do nothing.
     ///   - player: stopped before the Download of the Book it plays is removed.
     ///   - signIn: for signing in again from needs sign-in. Without it, there's no sign-in sheet.
-    ///   - covers: deleted when signing out.
+    ///   - covers: where the cover files are; deleted when signing out. Without it, covers show as placeholders.
     ///   - onSignedOut: after the sign-out wipe; the app drops the identity's `Auth` and Downloads there.
     public init(
         database: AppDatabase,
@@ -77,13 +75,7 @@ public final class LaunchModel {
         } catch {
             log.error("Couldn't read the Server identity: \(String(describing: error), privacy: .public)")
         }
-        library = identity.map(makeLibrary)
-        inProgress = identity.map { _ in InProgressModel(database: database) }
-        series = identity.map { _ in SeriesListModel(database: database) }
-        downloads = identity.map(makeDownloads)
-        settings = identity.map(makeSettings)
-        listening = library.map(makeListening)
-        makeConnectionModels()
+        makeModels()
     }
 
     /// Follows the identity in the database until cancelled.
@@ -95,6 +87,20 @@ public final class LaunchModel {
         } catch {
             log.error("Stopped observing the Server identity: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    /// Builds (or drops) every model for the current identity. In this order: Explore gets the covers, and the
+    /// connection models get Downloads and Settings.
+    private func makeModels() {
+        library = identity.map(makeLibrary)
+        inProgress = library.map(makeInProgress)
+        series = identity.map { _ in SeriesListModel(database: database) }
+        coverImages = identity.flatMap { _ in makeCoverImages() }
+        explore = library.map(makeExplore)
+        downloads = identity.map(makeDownloads)
+        settings = identity.map(makeSettings)
+        listening = library.map(makeListening)
+        makeConnectionModels()
     }
 
     /// Builds (or drops) the banner, sign-in sheet and sign-out models for the current identity.
@@ -136,7 +142,19 @@ public final class LaunchModel {
     }
 
     private func makeListening(for library: LibraryModel) -> ListeningReporter {
-        ListeningReporter(outbox: library.sync.outbox, player: player)
+        ListeningReporter(outbox: library.sync.outbox, wantToListen: library.sync.wantToListen, player: player)
+    }
+
+    private func makeInProgress(for library: LibraryModel) -> InProgressModel {
+        InProgressModel(database: database, clock: library.sync.clock)
+    }
+
+    private func makeCoverImages() -> CoverImages? {
+        covers.map { CoverImages(database: database, files: $0) }
+    }
+
+    private func makeExplore(for library: LibraryModel) -> ExploreModel {
+        ExploreModel(database: database, clock: library.sync.clock, player: player, covers: coverImages)
     }
 
     private func makeLibrary(for identity: ServerIdentity) -> LibraryModel {

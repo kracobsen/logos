@@ -4,8 +4,9 @@ import XCTest
 /// tests survive layout changes.
 @MainActor
 enum Logos {
-    /// A launch of the app in a `TestLaunch` mode (see `Logos/TestLaunch.swift`): `"signedOut"`, `"library940"` or
-    /// `"library3000"`.
+    /// A launch of the app in a `TestLaunch` mode (see `Logos/TestLaunch.swift`): `"signedOut"`, or a Library of any
+    /// size. The performance tests use `"library940"` and `"library3000"`. The accessibility tests use smaller ones:
+    /// `"library75"`, and `"library68"`, where Explore offers exactly one Book.
     static func app(_ mode: String, reset: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["LOGOS_TEST_LAUNCH"] = mode
@@ -33,7 +34,7 @@ enum Logos {
 }
 
 extension XCUIApplication {
-    /// Opens a tab by its title ("In Progress", "Library", "Series", "Downloaded").
+    /// Opens a tab by its title ("In Progress", "Library", "Series", "Downloaded", "Explore").
     func openTab(_ title: String) {
         let tab = tabBars.buttons[title]
         XCTAssertTrue(tab.waitForExistence(timeout: 30), "No \(title) tab")
@@ -51,9 +52,28 @@ extension XCUIApplication {
     /// The mini-player (its open button), once a Book is loaded.
     var miniPlayer: XCUIElement { buttons["miniPlayer"] }
 
+    /// The fronts of the cards in Explore, the one on top first: buttons that read the Book's details, last its
+    /// duration in words.
+    var exploreCards: XCUIElementQuery {
+        buttons.matching(NSPredicate(format: "label MATCHES %@", ".*, [0-9]+ (hours?|minutes?)"))
+    }
+
+    /// The front of the card on top in Explore.
+    var exploreCard: XCUIElement { exploreCards.firstMatch }
+
+    /// The back of the card on top in Explore, by the first fact on it.
+    var exploreCardBack: XCUIElement { staticTexts[startingWith: "Narrated by "] }
+
     /// A button whose label starts with `prefix`, e.g. "Download" for "Download · 1.2 MB".
     func button(startingWith prefix: String) -> XCUIElement {
-        buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+        buttons[startingWith: prefix]
+    }
+}
+
+extension XCUIElementQuery {
+    /// The first element whose label starts with `prefix`.
+    subscript(startingWith prefix: String) -> XCUIElement {
+        matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
     }
 }
 

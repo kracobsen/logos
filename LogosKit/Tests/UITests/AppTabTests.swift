@@ -4,8 +4,8 @@ import UI
 @Suite("Tabs")
 @MainActor
 struct AppTabTests {
-    @Test("the shell has four tabs in order: In Progress, Library, Series, Downloaded")
-    func fourTabsInOrder() {
-        #expect(AppTab.allCases.map(\.title) == ["In Progress", "Library", "Series", "Downloaded"])
+    @Test("the shell has five tabs in order: In Progress, Library, Series, Downloaded, Explore")
+    func fiveTabsInOrder() {
+        #expect(AppTab.allCases.map(\.title) == ["In Progress", "Library", "Series", "Downloaded", "Explore"])
     }
 }

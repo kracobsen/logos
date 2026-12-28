@@ -4,7 +4,7 @@ import SwiftUI
 /// "Picked up from another device: <time> · Undo", after the paused Book moved to where another device left it.
 enum PickUpNotice {
     static func text(_ pickedUp: Player.PickedUp) -> String {
-        let place = pickedUp.isFinished ? "Finished" : BookDetailModel.clock(pickedUp.position)
+        let place = pickedUp.isFinished ? "Finished" : clockText(pickedUp.position)
         return "Picked up from another device: \(place)"
     }
 }

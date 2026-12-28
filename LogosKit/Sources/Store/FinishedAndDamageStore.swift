@@ -6,8 +6,15 @@ extension AppDatabase {
     /// Sets or clears Finished by hand, as of `date` (when the listener acted). Finished puts the position at the
     /// end of the Book; clearing it puts the position at 0, so the Book doesn't count as Finished again at once.
     /// The Player does this itself for the Book it has loaded.
-    public func setFinished(_ isFinished: Bool, ofBook bookID: String, at date: Date) throws {
+    ///
+    /// - Parameter check: what has to be true of the Book for it.
+    /// - Returns: the Book's new progress, or `nil` if `check` didn't hold and nothing was written.
+    @discardableResult
+    public func setFinished(
+        _ isFinished: Bool, ofBook bookID: String, at date: Date, if check: ExploreBook.Check? = nil
+    ) throws -> BookProgress? {
         try pool.write { db in
+            guard try Self.passes(check, db, bookID: bookID) else { return nil }
             let duration =
                 try Double.fetchOne(db, sql: "SELECT duration FROM book WHERE id = ?", arguments: [bookID]) ?? 0
             let progress = BookProgress(
@@ -16,6 +23,7 @@ extension AppDatabase {
             try Self.writeLocalProgress(progress, db)
             // A Finished change ends the Book's listening session.
             try Self.endListeningSessions(db, bookID: bookID)
+            return progress
         }
     }
 

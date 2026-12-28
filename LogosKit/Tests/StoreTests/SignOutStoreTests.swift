@@ -15,6 +15,7 @@ struct SignOutStoreTests {
     static let knownTables: Set<String> = [
         "serverIdentity", "book", "syncState", "progress", "chapter", "audioTrack", "bookSeries", "download",
         "downloadFile", "downloadPolicy", "playbackSettings", "listeningSession", "clientDevice", "finishedChange",
+        "wantToListenPlaylist", "wantToListenBook", "wantToListenChange", "notNow",
     ]
 
     func open() throws -> AppDatabase {
@@ -45,7 +46,7 @@ struct SignOutStoreTests {
             ServerIdentity(
                 serverURL: URL(string: "https://abs.example.com")!, userID: "user-listener", username: "listener",
                 libraryID: "library-books", libraryName: "Audiobooks"))
-        let books = ["a", "b", "c"].map { listedBook($0.uppercased(), id: $0) }
+        let books = ["a", "b", "c", "d"].map { listedBook($0.uppercased(), id: $0) }
         try database.applyLibraryList(books, syncedAt: start)
         try database.applyBookData(
             books.map { book in
@@ -58,6 +59,10 @@ struct SignOutStoreTests {
         try database.saveProgress(
             BookProgress(bookID: "a", position: 10, lastChanged: start, isFinished: false), listening: true)
         try database.setFinished(true, ofBook: "b", at: start)
+        try database.applyWantToListen(
+            ServerPlaylist(id: "p1", name: "Want to Listen", createdAt: 1, bookIDs: ["b"], etag: "tag"))
+        try database.setWantToListen(true, forBook: "c", at: start)
+        try database.setNotNow(true, forBook: "d")
         _ = try database.clientDeviceID()
         try database.setAllowsCellularDownloads(true)
         try database.setSkipBack(.sixty)
@@ -135,6 +140,7 @@ struct SignOutStoreTests {
         #expect(summary.downloadBytes == 3500)
         #expect(summary.unsentSessionCount == 1)
         #expect(summary.unsentFinishedChangeCount == 1)
+        #expect(summary.unsentWantToListenChangeCount == 1)
     }
 
     @Test("A confirmed session still open isn't counted as unsent")

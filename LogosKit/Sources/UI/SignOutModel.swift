@@ -7,8 +7,8 @@ import Store
 import Sync
 
 /// Sign out, from Settings. In order:
-/// 1. try to send the outbox (listening sessions and Finished changes);
-/// 2. ask to confirm, stating the Downloads count and size and any listening that couldn't be sent;
+/// 1. try to send the outbox (listening sessions and Finished changes, then Want to Listen changes);
+/// 2. ask to confirm, stating the Downloads count and size and what couldn't be sent;
 /// 3. stop playback, stop Downloads, best-effort `POST /logout`, clear the tokens;
 /// 4. wipe the database, Downloads and covers, and let the app drop its per-identity objects.
 ///
@@ -57,6 +57,7 @@ public final class SignOutModel {
         player?.pause()
         let outcome = await sync.outbox.send()
         log.info("Sign-out: outbox send \(String(describing: outcome), privacy: .public)")
+        await sync.wantToListen.send()
         do {
             step = .confirming(try database.signOutSummary())
         } catch {
@@ -94,7 +95,7 @@ public final class SignOutModel {
         if case .failed = step { true } else { false }
     }
 
-    /// The confirmation's text: what goes from this iPhone, and any listening that would be lost.
+    /// The confirmation's text: what goes from this iPhone, and what the Server would never get.
     public static func message(for summary: SignOutSummary) -> String {
         var parts: [String] = []
         if summary.downloadCount > 0 {
@@ -112,8 +113,14 @@ public final class SignOutModel {
             let noun = summary.unsentFinishedChangeCount == 1 ? "Finished change" : "Finished changes"
             lost.append("\(summary.unsentFinishedChangeCount) \(noun)")
         }
-        if !lost.isEmpty {
-            parts.append("\(lost.joined(separator: " and ")) couldn't be sent to the Server and will be lost.")
+        if summary.unsentWantToListenChangeCount > 0 {
+            let noun =
+                summary.unsentWantToListenChangeCount == 1 ? "Want to Listen change" : "Want to Listen changes"
+            lost.append("\(summary.unsentWantToListenChangeCount) \(noun)")
+        }
+        if let last = lost.popLast() {
+            let list = lost.isEmpty ? last : "\(lost.joined(separator: ", ")) and \(last)"
+            parts.append("\(list) couldn't be sent to the Server and will be lost.")
         }
         parts.append("Your Library, progress and settings on this iPhone are removed; sign in to start again.")
         return parts.joined(separator: " ")

@@ -13,17 +13,18 @@
     /// - `LOGOS_TEST_LAUNCH=signedOut`: signed out, with fresh, empty data on every launch and tokens in memory, and
     ///   sign-in allows plain HTTP to a loopback Server (the local Docker Server of `scripts/ui-test.sh`).
     /// - `LOGOS_TEST_LAUNCH=library940` or `library3000` (any `library<count>`): signed in to an offline fake Server
-    ///   with a generated ``FixtureLibrary`` of that many Books: Book data, covers, progress and a few downloaded
-    ///   Books with real (silent) audio, everything already synced. The data is made on the first such launch and
-    ///   kept for later ones, so cold launches measure the app, not the seeding; `LOGOS_TEST_LAUNCH_RESET=1` makes
-    ///   it again. Syncs run against the fake Server, which serves the same Library (a sync with no changes).
+    ///   with a generated ``FixtureLibrary`` of that many Books: Book data, covers, progress, Want to Listen and a few
+    ///   downloaded Books with real (silent) audio, everything already synced. The data is made on the first such
+    ///   launch and kept for later ones, so cold launches measure the app, not the seeding;
+    ///   `LOGOS_TEST_LAUNCH_RESET=1` makes it again. Syncs run against the fake Server, which serves the same Library
+    ///   (a sync with no changes).
     ///
     /// Test data lives in its own folder in Application Support, apart from the app's real data.
     enum TestLaunch {
         static let modeKey = "LOGOS_TEST_LAUNCH"
         static let resetKey = "LOGOS_TEST_LAUNCH_RESET"
         /// Bump when the seeded data changes shape, so old seeds are made again.
-        static let seedVersion = 1
+        static let seedVersion = 4
 
         static func launchEnvironment(
             _ variables: [String: String] = ProcessInfo.processInfo.environment
@@ -53,6 +54,7 @@
         // MARK: The fixture Library
 
         static let serverAddress = URL(string: "https://fixture.logos.invalid")!
+        nonisolated static let playlistID = "fixture-want-to-listen"
 
         private static func libraryEnvironment(
             bookCount: Int, directory: URL, reset: Bool
@@ -73,6 +75,7 @@
                 server.books = library.listedBooks
                 server.bookData = library.books
                 server.progress = library.progress
+                server.playlists = [FakeServer.Playlist(id: playlistID, bookIDs: library.wantToListenBookIDs)]
             }
             server.beforeHandling { _ in await prepared.value }
             var environment = LaunchEnvironment(directory: directory, api: server, tokenStore: tokens)
@@ -128,6 +131,10 @@
             }
 
             _ = try database.applyFetchedProgress(library.progress)
+            try database.applyWantToListen(
+                ServerPlaylist(
+                    id: playlistID, name: WantToListen.playlistName, createdAt: 0,
+                    bookIDs: library.wantToListenBookIDs))
             try database.saveServerIdentity(
                 ServerIdentity(
                     serverURL: serverAddress, userID: FakeServer.Account.listener.id,
@@ -158,21 +165,42 @@
             return (size as? NSNumber)?.int64Value ?? 0
         }
 
-        /// A few plain covers in different colours, 600 px square like the Server's.
+        /// Covers like the Server's: 900 px square and about as detailed as real ones, so they take as long to decode.
+        /// 32 real covers resized by audiobookshelf 2.37.1 were 32 to 101 KB, 67 KB on average; these are 39 to 83 KB,
+        /// 65 KB on average.
         private static func coverJPEGs() -> [Data] {
             let colours: [UIColor] = [
                 .systemRed, .systemOrange, .systemYellow, .systemGreen, .systemTeal, .systemBlue, .systemIndigo,
                 .systemPurple,
             ]
+            let side = CGFloat(CoverSize.width)
+            let bounds = CGRect(x: 0, y: 0, width: side, height: side)
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1
-            let renderer = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 600), format: format)
-            return colours.map { colour in
-                renderer.jpegData(withCompressionQuality: 0.8) { context in
+            let renderer = UIGraphicsImageRenderer(size: bounds.size, format: format)
+            return colours.enumerated().map { number, colour in
+                var seed: [UInt16] = [UInt16(number), 0, 0]  // the same covers every time
+                func random(_ range: ClosedRange<CGFloat>) -> CGFloat {
+                    range.lowerBound + (range.upperBound - range.lowerBound) * erand48(&seed)
+                }
+                return renderer.jpegData(withCompressionQuality: 0.5) { context in
                     colour.setFill()
-                    context.fill(CGRect(x: 0, y: 0, width: 600, height: 600))
-                    UIColor.white.withAlphaComponent(0.3).setFill()
-                    context.fill(CGRect(x: 60, y: 380, width: 480, height: 80))
+                    context.fill(bounds)
+                    // Overlapping shapes from the whole cover down to small ones, more of them on each cover.
+                    for shape in 1...(20 + number * 50) {
+                        let size = side / CGFloat(shape).squareRoot()
+                        UIColor(
+                            hue: random(0...1), saturation: random(0.1...0.6), brightness: random(0.1...1), alpha: 0.5
+                        ).setFill()
+                        UIBezierPath(
+                            ovalIn: CGRect(
+                                x: random(0...side) - size / 2, y: random(0...side) - size / 2, width: size,
+                                height: size * random(0.3...1))
+                        ).fill()
+                    }
+                    ("A Fixture\nCover \(number + 1)" as NSString).draw(
+                        in: bounds.insetBy(dx: 60, dy: 90),
+                        withAttributes: [.font: UIFont.boldSystemFont(ofSize: 130), .foregroundColor: UIColor.white])
                 }
             }
         }

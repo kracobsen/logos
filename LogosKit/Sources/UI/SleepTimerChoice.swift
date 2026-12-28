@@ -11,7 +11,7 @@ struct SleepTimerText: Hashable {
     init(timer: SleepTimer, position: Double, chapters: ChapterList, rate: Float) {
         count = timer.chapterIndex - chapters.index(at: position) + 1
         title = count <= 1 ? "End of this Chapter" : "\(count) Chapters"
-        let left = BookDetailModel.duration(timer.timeLeft(from: position, rate: rate))
+        let left = durationText(timer.timeLeft(from: position, rate: rate))
         projection = "Stops at end of Chapter \(timer.chapterNumber) · ~\(left)"
     }
 }

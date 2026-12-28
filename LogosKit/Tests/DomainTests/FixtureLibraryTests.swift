@@ -72,10 +72,30 @@ struct FixtureLibraryTests {
         }
     }
 
+    @Test("Descriptions are as long as real ones, several paragraphs, and some Books have none")
+    func descriptions() {
+        let descriptions = library.books.compactMap(\.book.description)
+        #expect(descriptions.count > 1500 && descriptions.count < 2100)
+        for description in descriptions {
+            #expect(description.count > 600)
+            #expect(description.components(separatedBy: "<p>").count == 4)
+        }
+    }
+
+    @Test("Want to Listen has 50 Books that were never started, spread over the Library")
+    func wantToListen() {
+        let ids = library.wantToListenBookIDs
+        #expect(ids.count == 50)
+        #expect(Set(ids).count == 50)
+        #expect(Set(ids).isDisjoint(with: library.progress.map(\.bookID)))
+        #expect(ids.contains { $0 > "fixture-book-02500" })
+    }
+
     @Test("A small Library still works")
     func small() {
         let small = FixtureLibrary(bookCount: 5, downloadedCount: 2)
         #expect(small.books.count == 5)
         #expect(small.downloadedBookIDs.count == 2)
+        #expect(small.wantToListenBookIDs.count <= 3)
     }
 }
