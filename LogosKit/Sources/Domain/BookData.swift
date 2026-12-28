@@ -50,6 +50,10 @@ public struct SeriesMembership: Sendable, Hashable {
         self.name = name
         self.sequence = sequence
     }
+
+    /// `"Fixture Saga #1.5"`, or just the name when the Server gives no sequence. The Server writes it like this in the
+    /// Library list too (``ListedBook/seriesName``).
+    public var label: String { sequence.map { "\(name) #\($0)" } ?? name }
 }
 
 /// Full Book data (sync stage 2): the list data as of ``ListedBook/updatedAt``, plus Chapters, tracks and Series

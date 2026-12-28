@@ -142,11 +142,6 @@ public final class BookDetailModel {
     }
 }
 
-extension SeriesMembership {
-    /// `"Fixture Saga #1.5"`, or just the name when the Server gives no sequence.
-    nonisolated var label: String { sequence.map { "\(name) #\($0)" } ?? name }
-}
-
 extension LibraryModel {
     /// The detail of one of the Library's Books.
     public func detail(for bookID: String) -> BookDetailModel {
