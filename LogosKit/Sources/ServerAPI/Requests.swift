@@ -8,12 +8,9 @@ enum Requests {
     }
 
     static func logIn(_ server: URL, username: String, password: String) -> URLRequest {
-        var request = URLRequest(url: server.appending(path: "login"))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var request = json("POST", server.appending(path: "login"), ["username": username, "password": password])
         // Must be exactly "true": otherwise the refresh token goes into a cookie instead of the body.
         request.setValue("true", forHTTPHeaderField: "x-return-tokens")
-        request.httpBody = try? JSONEncoder().encode(["username": username, "password": password])
         return request
     }
 
@@ -55,9 +52,21 @@ enum Requests {
         return authorized(URLRequest(url: url), accessToken)
     }
 
-    private static func authorized(_ request: URLRequest, _ accessToken: String) -> URLRequest {
+    /// The request with the access token, which all but signing in and out need.
+    static func authorized(_ request: URLRequest, _ accessToken: String) -> URLRequest {
         var request = request
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    /// A request that sends `body` as JSON, its keys sorted.
+    static func json(_ method: String, _ url: URL, _ body: some Encodable) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        request.httpBody = try? encoder.encode(body)
         return request
     }
 }

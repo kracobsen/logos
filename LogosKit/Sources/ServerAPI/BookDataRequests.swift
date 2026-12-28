@@ -4,21 +4,14 @@ import Foundation
 extension Requests {
     /// `POST /api/items/batch/get` with `{"libraryItemIds": [...]}`. Never call it with no ids (the Server says 403).
     static func bookDataBatch(_ ids: [String], on server: URL, accessToken: String) -> URLRequest {
-        var request = URLRequest(url: server.appending(path: "api/items/batch/get"))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.httpBody = try? JSONEncoder().encode(["libraryItemIds": ids])
-        return request
+        authorized(json("POST", server.appending(path: "api/items/batch/get"), ["libraryItemIds": ids]), accessToken)
     }
 
     /// `GET /api/items/:id?expanded=1`. Without `expanded=1` the Server sends an older shape.
     static func bookData(_ id: String, on server: URL, accessToken: String) -> URLRequest {
         let url = server.appending(path: "api/items").appending(path: id)
             .appending(queryItems: [URLQueryItem(name: "expanded", value: "1")])
-        var request = URLRequest(url: url)
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        return request
+        return authorized(URLRequest(url: url), accessToken)
     }
 }
 

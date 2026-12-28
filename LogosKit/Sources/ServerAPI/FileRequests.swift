@@ -8,8 +8,7 @@ extension Requests {
     ) -> URLRequest {
         let url = server.appending(path: "api/items").appending(path: bookID).appending(path: "file")
             .appending(path: ino)
-        var request = URLRequest(url: url)
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        var request = authorized(URLRequest(url: url), accessToken)
         request.allowsCellularAccess = allowsCellular
         request.allowsConstrainedNetworkAccess = false
         return request
