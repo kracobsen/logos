@@ -45,15 +45,12 @@ enum Requests {
         authorized(URLRequest(url: server.appending(path: "api/me/progress")), accessToken)
     }
 
-    /// The width covers are fetched at: 900 px, enough for the player sheet at 3×, downscaled for rows. The Server
-    /// scales smaller originals up to it.
-    static let coverWidth = 900
-
     static func cover(ofBook bookID: String, on server: URL, accessToken: String) -> URLRequest {
         // `format=jpeg`: otherwise URLSession's `Accept: */*` gets WebP.
         let url = server.appending(path: "api/items").appending(path: bookID).appending(path: "cover")
             .appending(queryItems: [
-                URLQueryItem(name: "width", value: String(coverWidth)), URLQueryItem(name: "format", value: "jpeg"),
+                URLQueryItem(name: "width", value: String(CoverSize.width)),
+                URLQueryItem(name: "format", value: "jpeg"),
             ])
         return authorized(URLRequest(url: url), accessToken)
     }

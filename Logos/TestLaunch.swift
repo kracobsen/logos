@@ -173,7 +173,7 @@
                 .systemRed, .systemOrange, .systemYellow, .systemGreen, .systemTeal, .systemBlue, .systemIndigo,
                 .systemPurple,
             ]
-            let side: CGFloat = 900
+            let side = CGFloat(CoverSize.width)
             let bounds = CGRect(x: 0, y: 0, width: side, height: side)
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1

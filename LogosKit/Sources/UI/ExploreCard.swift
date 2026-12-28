@@ -25,7 +25,7 @@ nonisolated public struct ExploreCard: Sendable, Hashable, Identifiable {
     public let spoken: String
 
     /// The size its cover is decoded at: every pixel of the file, whatever room the card has for it.
-    public static let coverPixelSize = 900
+    public static let coverPixelSize = CoverSize.width
 
     init(_ book: BookDetail) {
         id = book.id
