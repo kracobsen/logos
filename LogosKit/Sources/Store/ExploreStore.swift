@@ -24,8 +24,20 @@ extension AppDatabase {
 
     /// What Explore offers now, then again each time that changes. The Library is read again after every write to a
     /// Book or its progress (every second during playback), so follow it only while Explore is on screen.
-    public func exploreOfferUpdates() -> AsyncThrowingStream<ExploreOffer, any Error> {
-        observe(Self.fetchExploreOffer)
+    ///
+    /// - Parameter bookIDs: the Books on the cards. The offer comes again when their details change, too.
+    public func exploreOfferUpdates(
+        withDetailsOf bookIDs: Set<String> = []
+    ) -> some AsyncSequence<ExploreOffer, any Error> {
+        observe { db in
+            try ExploreReading(
+                offer: Self.fetchExploreOffer(db), details: bookIDs.compactMap { try Self.fetchBookDetail(db, id: $0) })
+        }.map(\.offer)
+    }
+
+    private struct ExploreReading: Sendable, Equatable {
+        let offer: ExploreOffer
+        let details: [BookDetail]
     }
 
     /// The Book as Explore sees it, or `nil` if the Library doesn't have it.

@@ -70,6 +70,8 @@ public final class ExploreModel {
     }
 
     private static let visibleCards = 3
+    /// One more than can be seen: it shows up in the stack as soon as the top card is answered.
+    private static let readyCards = visibleCards + 1
 
     // MARK: Getting ready
 
@@ -97,8 +99,9 @@ public final class ExploreModel {
         var isOpening = true
         while !Task.isCancelled {
             let started = changes
+            let followed = Set(upcoming(Self.readyCards))
             do {
-                for try await offer in database.exploreOfferUpdates() {
+                for try await offer in database.exploreOfferUpdates(withDetailsOf: followed) {
                     // It may have been read before the listener's latest answer was written: start over, so that an
                     // answered card never comes back, and Undo never forgets an answer the offer doesn't know about.
                     guard changes == started else { break }
@@ -106,6 +109,8 @@ public final class ExploreModel {
                     isOpening = false
                     isUpToDate = true
                     await getReady(rereading: true)
+                    // Other cards came up: follow the details of those.
+                    guard followed.isSuperset(of: upcoming(Self.readyCards)) else { break }
                 }
             } catch {
                 log.error("Stopped following what to offer: \(String(describing: error), privacy: .public)")
@@ -137,8 +142,7 @@ public final class ExploreModel {
     ///
     /// - Parameter rereading: also the details read before: the Library may have changed.
     private func getReady(rereading: Bool = false) async {
-        // One more than can be seen: it shows up in the stack as soon as the top card is answered.
-        let bookIDs = upcoming(Self.visibleCards + 1).filter { rereading || loaded[$0] == nil }
+        let bookIDs = upcoming(Self.readyCards).filter { rereading || loaded[$0] == nil }
         if !bookIDs.isEmpty {
             do {
                 for card in try await ExploreCard.read(bookIDs, from: database) where loaded[card.id] != card {

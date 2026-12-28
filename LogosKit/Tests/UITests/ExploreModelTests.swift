@@ -282,6 +282,30 @@ struct ExploreModelTests {
         #expect(model.cards.map(\.id) == ["a", "b"])
     }
 
+    @Test("A sync that changes nothing but the Books' details changes their cards, also the one that's showing")
+    func detailsFollow() async throws {
+        try store([book("a"), book("b"), book("aside")])
+        try database.setNotNow(true, forBook: "aside")
+        let model = await prepared()
+        let showing = onScreen(model)
+        defer { showing.cancel() }
+        // Once it hears about this, Explore is open.
+        try database.setFinished(true, ofBook: "aside", at: clock.now)
+        await eventually { model.notNowCount == 0 }
+        #expect(model.cards.map(\.duration) == ["1 h 0 min", "1 h 0 min"])
+
+        try store([book("a", duration: 7200), book("b", duration: 7200), book("aside")])
+        await eventually { model.cards.map(\.duration) == ["2 h 0 min", "2 h 0 min"] }
+        #expect(model.cards.map(\.duration) == ["2 h 0 min", "2 h 0 min"])
+
+        // A card that came up since is followed too.
+        model.give(.notNow, to: try #require(model.top?.id))
+        await eventually { model.notNowCount == 1 }
+        try store([book("a", duration: 10800), book("b", duration: 10800), book("aside")])
+        await eventually { model.top?.duration == "3 h 0 min" }
+        #expect(model.top?.duration == "3 h 0 min")
+    }
+
     @Test("When the listener comes back to Explore, a card whose Book is no longer offered is replaced")
     func comingBack() async throws {
         try store([book("a"), book("b"), book("c")])
