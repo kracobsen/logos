@@ -84,7 +84,10 @@ struct SystemAudioPlayerTests {
         player.unload()
     }
 
-    @Test("Made before anything is loaded (as at launch), it still reports time and plays at the speed set early")
+    // With a limit: if the Mac's audio doesn't start, no time is ever reported.
+    @Test(
+        "Made before anything is loaded (as at launch), it still reports time and plays at the speed set early",
+        .timeLimit(.minutes(1)))
     func observersBeforeFirstLoad() async throws {
         let player = SystemAudioPlayer()
         player.rate = 2
