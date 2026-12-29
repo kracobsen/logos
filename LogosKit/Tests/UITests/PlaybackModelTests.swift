@@ -71,6 +71,24 @@ extension DownloadsModelTests {
         #expect(player.action(forBook: "first", resumes: false) == .resume)
     }
 
+    @Test("While a Book loads, its button says Pause only if it's going to play; a tap changes that")
+    func playActionsWhileLoading() async throws {
+        await downloaded("first")
+        let audio = FakeAudioPlayer()
+        audio.holdsLoads = true
+        let player = try player(audio)
+
+        #expect(player.tapped(bookID: "first"))
+        await eventually { player.state == .loading }
+        #expect(player.action(forBook: "first", resumes: false) == .pause)
+
+        #expect(!player.tapped(bookID: "first"))
+        #expect(player.action(forBook: "first", resumes: false) == .play)
+        await audio.finishLoads()
+        await eventually { player.state == .paused }
+        #expect(!audio.isPlaying)
+    }
+
     @Test("Play or Resume on a Book opens the player, the loaded one too; Pause doesn't")
     func playOpensThePlayer() async throws {
         await downloaded("first")

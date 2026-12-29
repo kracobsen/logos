@@ -271,7 +271,7 @@ struct SessionOutboxTests {
         let outbox = fixture.outbox()
         let loop = Task { await outbox.sendWhilePlaying() }
         defer { loop.cancel() }
-        try await Task.sleep(for: .milliseconds(50))  // the loop reaches its first sleep
+        await eventually { fixture.clock.sleeperCount == 1 }  // the loop reaches its first sleep
 
         try await fixture.listen("a", from: 0, for: 59, pause: false)
         #expect(fixture.sentBatches.isEmpty)

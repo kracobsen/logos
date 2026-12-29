@@ -37,10 +37,10 @@ public struct LibraryQuery: Sendable, Hashable {
 public struct LibrarySeries: Sendable, Hashable, Identifiable {
     public let id: String
     public let name: String
-    /// The Series' Books in reading order.
-    public let bookIDs: [String]
+    /// The Series' Books, in no order (the Series page has the reading order).
+    public let bookIDs: Set<String>
 
-    public init(id: String, name: String, bookIDs: [String]) {
+    public init(id: String, name: String, bookIDs: Set<String>) {
         self.id = id
         self.name = name
         self.bookIDs = bookIDs
@@ -100,7 +100,7 @@ public struct LibraryCatalog: Sendable {
 
     /// In Title order.
     let entries: [Entry]
-    /// By name, A–Z.
+    /// By name, A–Z, as in the Series tab.
     let series: [SeriesEntry]
 
     public init(rows: [LibraryRow], series: [LibrarySeries]) {
@@ -112,8 +112,13 @@ public struct LibraryCatalog: Sendable {
                     [row.title, row.authorName, row.narratorName, row.seriesName].joined(separator: "\n"))
             )
         }
-        self.series = series.sorted { TitleSort.areInIncreasingOrder($0.name, $1.name) }
-            .map { SeriesEntry(series: $0, foldedName: SearchFolding.fold($0.name)) }
+        self.series = series.map { (sortName: TitleSort.sortTitle($0.name), series: $0) }
+            .sorted { a, b in
+                if TitleSort.areInIncreasingOrder(a.sortName, b.sortName) { return true }
+                if TitleSort.areInIncreasingOrder(b.sortName, a.sortName) { return false }
+                return a.series.id < b.series.id
+            }
+            .map { SeriesEntry(series: $0.series, foldedName: SearchFolding.fold($0.series.name)) }
     }
 
     public var rowCount: Int { entries.count }

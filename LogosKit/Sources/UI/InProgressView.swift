@@ -175,6 +175,5 @@ struct BookProgressSection: View {
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
-        .task { await model.observe() }
     }
 }

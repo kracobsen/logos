@@ -35,6 +35,10 @@ public final class SystemAudioPlayer: AudioPlayer {
     /// The time and boundary observers, kept so ``rebuild()`` can add them to the new `AVPlayer`.
     private var timeObservers: [UUID: TimeObserver] = [:]
     private var hasConfiguredSession = false
+    /// Bumped by every load and unload, so a load they replaced stops instead of putting its files in the player.
+    private var loadID = 0
+    /// Ends the wait for the current item to become ready: one that's replaced before then never does.
+    private var stopWaiting: (() -> Void)?
     public var onEvent: ((AudioPlayerEvent) -> Void)?
 
     private struct TimeObserver {
@@ -95,6 +99,8 @@ public final class SystemAudioPlayer: AudioPlayer {
     public func load(_ files: [URL]) async throws {
         configureSessionIfNeeded()
         player.pause()
+        loadID += 1
+        let id = loadID
         let composition = AVMutableComposition()
         guard
             let track = composition.addMutableTrack(
@@ -107,16 +113,19 @@ public final class SystemAudioPlayer: AudioPlayer {
                 throw LoadError.noAudio(file)
             }
             let range = try await source.load(.timeRange)
+            guard id == loadID else { throw CancellationError() }
             try track.insertTimeRange(range, of: source, at: cursor)
             cursor = cursor + range.duration
         }
         let item = AVPlayerItem(asset: composition)
         item.audioTimePitchAlgorithm = Self.timePitchAlgorithm
         replaceItem(with: item)
-        try await Self.waitUntilReady(item)
+        try await waitUntilReady(item)
+        guard id == loadID else { throw CancellationError() }
     }
 
     public func unload() {
+        loadID += 1
         guard let madePlayer else { return }
         madePlayer.pause()
         replaceItem(with: nil)
@@ -182,6 +191,8 @@ public final class SystemAudioPlayer: AudioPlayer {
         for observer in itemObservers { NotificationCenter.default.removeObserver(observer) }
         itemObservers = []
         itemStatusObservation = nil
+        stopWaiting?()
+        stopWaiting = nil
         player.replaceCurrentItem(with: item)
         guard let item else { return }
         let center = NotificationCenter.default
@@ -212,13 +223,14 @@ public final class SystemAudioPlayer: AudioPlayer {
         onEvent?(.decodeFailed(at: currentTime))
     }
 
-    private static func waitUntilReady(_ item: AVPlayerItem) async throws {
-        let statuses = AsyncStream<AVPlayerItem.Status> { continuation in
-            let observation = item.observe(\.status, options: [.initial, .new]) { @Sendable item, _ in
-                continuation.yield(item.status)
-            }
-            continuation.onTermination = { _ in observation.invalidate() }
+    /// Throws `CancellationError` if the item is replaced or the task cancelled first.
+    private func waitUntilReady(_ item: AVPlayerItem) async throws {
+        let (statuses, continuation) = AsyncStream.makeStream(of: AVPlayerItem.Status.self)
+        let observation = item.observe(\.status, options: [.initial, .new]) { @Sendable item, _ in
+            continuation.yield(item.status)
         }
+        defer { observation.invalidate() }
+        stopWaiting = { continuation.finish() }
         for await status in statuses {
             switch status {
             case .readyToPlay: return
@@ -226,6 +238,7 @@ public final class SystemAudioPlayer: AudioPlayer {
             default: continue
             }
         }
+        throw CancellationError()
     }
 
     private func configureSessionIfNeeded() {

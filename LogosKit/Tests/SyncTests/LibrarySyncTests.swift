@@ -84,6 +84,20 @@ struct LibrarySyncTests {
         #expect(try fixture.titles() == ["Stays, renamed"])
     }
 
+    @Test("A list that arrives after signing out isn't written into the wiped database")
+    func signedOutMeanwhile() async throws {
+        let fixture = try await SignedInFixture(books: [FakeServer.book("One")])
+        let database = fixture.database
+        fixture.server.beforeHandling { request in
+            if case .books = request { try? database.wipe() }
+        }
+
+        #expect(await fixture.librarySync().sync(.launch) == .notNeeded)
+
+        #expect(try fixture.titles().isEmpty)
+        #expect(try fixture.database.lastLibrarySync() == nil)
+    }
+
     @Test("An empty list is never applied")
     func emptyListNotApplied() async throws {
         let fixture = try await SignedInFixture(books: [FakeServer.book("Kept")])

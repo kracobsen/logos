@@ -111,8 +111,14 @@ struct LibraryModelTests {
         #expect(model.lastUpdated != nil)
         #expect(model.showsFirstSync)
 
+        // Coming back to Logos meanwhile joins the first sync; it doesn't make it a later one.
+        let returned = Task { await model.syncOnForeground() }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(model.showsFirstSync)
+
         await gate.open()
         await first.value
+        await returned.value
         #expect(!model.showsFirstSync)
     }
 

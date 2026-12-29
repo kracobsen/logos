@@ -24,7 +24,4 @@ public struct SignOutSummary: Sendable, Hashable {
         self.unsentFinishedChangeCount = unsentFinishedChangeCount
         self.unsentWantToListenChangeCount = unsentWantToListenChangeCount
     }
-
-    /// Listening that would be lost: unsent sessions or Finished changes.
-    public var losesListening: Bool { unsentSessionCount > 0 || unsentFinishedChangeCount > 0 }
 }

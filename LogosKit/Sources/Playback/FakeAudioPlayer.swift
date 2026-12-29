@@ -38,10 +38,17 @@ public final class FakeAudioPlayer: AudioPlayer {
     /// When set, `load` fails as if the player couldn't open the files.
     public var failsToLoad = false
 
+    /// When set, `load` stops as if its task was cancelled part-way.
+    public var isCancelledWhileLoading = false
+
     public init() {}
 
     public func load(_ files: [URL]) async throws {
         isPlaying = false
+        if isCancelledWhileLoading {
+            loadedFiles = nil
+            throw CancellationError()
+        }
         if failsToLoad, let first = files.first {
             loadedFiles = nil
             throw LoadError(missing: first)

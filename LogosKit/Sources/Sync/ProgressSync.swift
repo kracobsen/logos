@@ -75,6 +75,8 @@ public actor ProgressSync {
             return .failed
         }
         do {
+            // Signed out (or in as someone else) meanwhile: another listener's progress must not be adopted.
+            guard try database.serverIdentity() == identity else { return .notNeeded }
             let applied = try Signposts.measureSync(.applyFetchedProgress) {
                 try database.applyFetchedProgress(records)
             }

@@ -45,7 +45,7 @@ public final class SignInAgainModel {
     private let signIn: SignIn
     private let resume: () async -> Void
 
-    /// - Parameter resume: runs after signing in again: sync, send the outbox, resume Downloads.
+    /// - Parameter resume: runs after signing in again: send the outbox, sync, resume Downloads.
     public init(
         identity: ServerIdentity, connection: Connection, signIn: SignIn, resume: @escaping () async -> Void
     ) {
@@ -95,6 +95,7 @@ public final class SignInAgainModel {
         }
         password = ""
         isPresented = false
+        isWorking = false  // signed in: the form is ready again, however long resuming takes
         await resume()
     }
 

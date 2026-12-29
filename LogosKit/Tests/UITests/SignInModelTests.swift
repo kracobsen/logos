@@ -135,9 +135,20 @@ struct LaunchModelTests {
         #expect(model.identity == identity)
         #expect(model.library != nil)
 
-        // A later launch skips sign-in straight away.
-        let relaunched = LaunchModel(database: database, makeLibrarySync: makeSync)
+        // A later launch skips sign-in straight away, and builds its models (reading the whole Library) only once.
+        var syncsMade = 0
+        let relaunched = LaunchModel(database: database) { identity in
+            syncsMade += 1
+            return makeSync(identity)
+        }
         #expect(relaunched.identity == identity)
-        #expect(relaunched.library != nil)
+        let library = try #require(relaunched.library)
+        #expect(syncsMade == 1)
+
+        // Hearing the same identity from the database keeps them.
+        let observingAgain = Task { await relaunched.observe() }
+        defer { observingAgain.cancel() }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(relaunched.library === library)
     }
 }

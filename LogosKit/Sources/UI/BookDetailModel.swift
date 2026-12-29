@@ -74,11 +74,12 @@ public final class BookDetailModel {
         return text.isEmpty ? nil : text
     }
 
-    /// Follows the Book in the database, and whether it's on Want to Listen, until cancelled.
+    /// Follows the Book in the database, its progress, and whether it's on Want to Listen, until cancelled.
     public func observe() async {
         async let detail: Void = observeDetail()
+        async let progress: Void = progress.observe()
         async let wantToListen: Void = observeWantToListen()
-        _ = await (detail, wantToListen)
+        _ = await (detail, progress, wantToListen)
     }
 
     private func observeWantToListen() async {

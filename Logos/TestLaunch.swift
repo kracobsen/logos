@@ -11,7 +11,7 @@
     /// sign-in stays HTTPS-only and it always uses its real data.
     ///
     /// - `LOGOS_TEST_LAUNCH=signedOut`: signed out, with fresh, empty data on every launch and tokens in memory, and
-    ///   sign-in allows plain HTTP to a loopback Server (the local Docker Server of `scripts/ui-test.sh`).
+    ///   sign-in allows plain HTTP to a loopback Server (the local Docker Server of `scripts/integration-test.sh --ui`).
     /// - `LOGOS_TEST_LAUNCH=library940` or `library3000` (any `library<count>`): signed in to an offline fake Server
     ///   with a generated ``FixtureLibrary`` of that many Books: Book data, covers, progress, Want to Listen and a few
     ///   downloaded Books with real (silent) audio, everything already synced. The data is made on the first such

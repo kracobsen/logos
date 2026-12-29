@@ -21,6 +21,8 @@ cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 DEVICE="${DEVICE:-iPhone 18 Pro}"
 DERIVED_DATA="${DERIVED_DATA:-.build/DerivedData}"
+# Absolute: the integration tests build from LogosKit/.
+case "$DERIVED_DATA" in /*) ;; *) DERIVED_DATA="$PWD/$DERIVED_DATA" ;; esac
 
 IMAGE="ghcr.io/advplyr/audiobookshelf:2.37.1@sha256:581d68b2a6fc7ebf58d81c878a9f387cbbc0d88ac9d37b298b9cee10168af85b"
 ADMIN_USERNAME="root"
@@ -113,6 +115,10 @@ EOF
     exit 0
 fi
 
+# Which tests: everything, unless the arguments narrow it (xcodebuild runs the union of all -only-testing options).
+if [ "$ui" -eq 1 ]; then only="LogosUITests/SmokeTests"; else only="IntegrationTests"; fi
+case " $* " in *" -only-testing:"*) ;; *) set -- "-only-testing:$only" "$@" ;; esac
+
 # xcodebuild passes TEST_RUNNER_<NAME> to the test process as <NAME>.
 export TEST_RUNNER_LOGOS_IT_SERVER_URL="$SERVER_URL"
 export TEST_RUNNER_LOGOS_IT_LIBRARY_ID="$library_id"
@@ -131,7 +137,6 @@ if [ "$ui" -eq 1 ]; then
         -derivedDataPath "$DERIVED_DATA" \
         -disableAutomaticPackageResolution \
         -resultBundlePath "$result" \
-        -only-testing:LogosUITests/SmokeTests \
         -quiet \
         "$@"
 else
@@ -142,10 +147,9 @@ else
         xcodebuild test \
             -scheme LogosKit \
             -destination "platform=iOS Simulator,name=$DEVICE" \
-            -derivedDataPath "../$DERIVED_DATA" \
+            -derivedDataPath "$DERIVED_DATA" \
             -disableAutomaticPackageResolution \
             -resultBundlePath "$result" \
-            -only-testing:IntegrationTests \
             -quiet \
             "$@"
     )

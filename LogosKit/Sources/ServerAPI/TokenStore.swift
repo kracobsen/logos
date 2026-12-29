@@ -66,8 +66,10 @@ public struct KeychainTokenStore: TokenStore {
     }
 
     public func clear() throws {
-        try tokens.clear()
+        // The password goes even if the tokens can't be removed.
+        let clearedTokens = Result { try tokens.clear() }
         try credentials.clear()
+        try clearedTokens.get()
     }
 }
 

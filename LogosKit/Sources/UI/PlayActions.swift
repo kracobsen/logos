@@ -24,22 +24,23 @@ public enum PlayAction: Sendable, Hashable {
 }
 
 extension Player {
-    /// The button for a downloaded Book: Pause while it plays, Resume when it's loaded part-way or `resumes` (the
-    /// listener has started it), else Play.
+    /// The button for a downloaded Book: Pause while it plays (or loads to play), Resume when it's loaded part-way or
+    /// `resumes` (the listener has started it), else Play.
     public func action(forBook bookID: String, resumes: Bool) -> PlayAction {
         if book?.id == bookID {
-            if state == .playing || state == .loading { return .pause }
+            if isPlayingOrStarting { return .pause }
             if position > 0, !isFinished { return .resume }
             return .play
         }
         return resumes ? .resume : .play
     }
 
-    /// The Book's play button was tapped: pauses it if it's playing, else plays it (switching Books if needed).
+    /// The Book's play button was tapped: pauses it if it's playing (or loading to play), else plays it (switching
+    /// Books if needed).
     /// Returns whether it plays the Book, so the player opens.
     @discardableResult
     public func tapped(bookID: String) -> Bool {
-        if book?.id == bookID, state == .playing {
+        if book?.id == bookID, isPlayingOrStarting {
             pause()
             return false
         }

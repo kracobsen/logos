@@ -183,6 +183,8 @@ public actor LibrarySync {
             return .failed
         }
         do {
+            // Signed out (or in as someone else) meanwhile: the list isn't for this database any more.
+            guard try database.serverIdentity() == identity else { return .notNeeded }
             let applied = try database.applyLibraryList(books, syncedAt: clock.now)
             log.info("Applied \(books.count) Books, removed \(applied.removedBookIDs.count)")
             return .synced

@@ -14,7 +14,7 @@ extension AppDatabase {
         observe(Self.fetchProgressByBook)
     }
 
-    /// Every Series with a Book in the Library, in no particular order, each with its Books in reading order.
+    /// Every Series with a Book in the Library, by id.
     public func librarySeries() throws -> [LibrarySeries] {
         try pool.read(Self.fetchLibrarySeries)
     }
@@ -32,39 +32,24 @@ extension AppDatabase {
         return byBook
     }
 
-    /// Reading order: by sequence as a number (`"2" < "2.5" < "10"`), Books without one last, then by title.
+    /// Named after its most recently updated Book, as in the Series tab.
     @Sendable static func fetchLibrarySeries(_ db: Database) throws -> [LibrarySeries] {
-        struct Member {
-            let bookID: String
-            let sortTitle: String
-            let sequence: String?
-        }
         var names: [String: String] = [:]
-        var members: [String: [Member]] = [:]
+        var bookIDs: [String: Set<String>] = [:]
         let rows = try Row.fetchCursor(
             db,
             sql: """
-                SELECT bookSeries.seriesID, bookSeries.name, bookSeries.sequence, book.id, book.title
+                SELECT bookSeries.seriesID, bookSeries.name, bookSeries.bookID
                 FROM bookSeries JOIN book ON book.id = bookSeries.bookID
+                ORDER BY book.updatedAt DESC
                 """
         )
         while let row = try rows.next() {
             let seriesID: String = row["seriesID"]
             if names[seriesID] == nil { names[seriesID] = row["name"] }
-            members[seriesID, default: []].append(
-                Member(bookID: row["id"], sortTitle: TitleSort.sortTitle(row["title"]), sequence: row["sequence"]))
+            bookIDs[seriesID, default: []].insert(row["bookID"])
         }
-        return members.map { seriesID, members in
-            let ordered = members.sorted { a, b in
-                switch (a.sequence, b.sequence) {
-                case (let x?, let y?) where x != y:
-                    return x.compare(y, options: .numeric) == .orderedAscending
-                case (.some, nil): return true
-                case (nil, .some): return false
-                default: return TitleSort.areInIncreasingOrder(a.sortTitle, b.sortTitle)
-                }
-            }
-            return LibrarySeries(id: seriesID, name: names[seriesID] ?? "", bookIDs: ordered.map(\.bookID))
-        }
+        // By id, so the same Series always make the same value and an observation sees no change.
+        return bookIDs.map { LibrarySeries(id: $0, name: names[$0] ?? "", bookIDs: $1) }.sorted { $0.id < $1.id }
     }
 }

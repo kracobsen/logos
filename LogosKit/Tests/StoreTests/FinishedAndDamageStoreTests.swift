@@ -111,4 +111,17 @@ struct FinishedAndDamageStoreTests {
         #expect(try database.bookDetail(id: "a")?.isNotOnServer == false)
         #expect(try database.downloadStatus(ofBook: "a") == nil)
     }
+
+    @Test("A damaged Not on Server Book can't be queued again, so the next sync doesn't delete it")
+    func damagedNotOnServerNotQueued() throws {
+        try download("a")
+        try database.applyLibraryList([listedBook("B", id: "b")], syncedAt: now)
+        try database.discardDamagedDownload(ofBook: "a", files: files)
+
+        try database.queueDownload(ofBook: "a")
+
+        #expect(try database.downloadStatus(ofBook: "a") == nil)
+        try database.applyLibraryList([listedBook("B", id: "b")], syncedAt: now)
+        #expect(try database.bookDetail(id: "a") != nil)
+    }
 }

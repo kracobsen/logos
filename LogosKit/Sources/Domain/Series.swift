@@ -78,7 +78,7 @@ public struct SeriesPage: Sendable, Hashable, Identifiable {
     public var continueTarget: SeriesContinue? { SeriesContinue.target(in: books) }
 }
 
-/// A Series' reading order:the sequence read as a decimal; Books with an empty or non-numeric sequence last, by
+/// A Series' reading order: the sequence read as a decimal; Books with an empty or non-numeric sequence last, by
 /// published year then title.
 public enum SeriesOrder {
     /// The sequence as a decimal number, or `nil` if it isn't one: optional surrounding spaces, digits, optionally

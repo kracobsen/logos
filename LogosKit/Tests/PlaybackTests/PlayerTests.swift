@@ -237,6 +237,56 @@ struct PlayerTests {
         #expect(player.state == .playing)
     }
 
+    @Test("Play tapped while launch is still restoring the Book starts it once it's loaded")
+    func playWhileRestoring() async throws {
+        try fixture.addBook("first")
+        try fixture.saveProgress("first", position: 250, at: fixture.clock.now.addingTimeInterval(-60))
+        let player = fixture.player()
+        fixture.audio.holdsLoads = true
+        let restoring = Task { await player.restoreLastPlayed() }
+        await fixture.settle()
+        #expect(player.state == .loading)
+
+        await player.play(bookID: "first")
+        await fixture.audio.finishLoads()
+        await restoring.value
+
+        #expect(player.state == .playing)
+        #expect(fixture.audio.isPlaying)
+        #expect(player.position == 250)
+    }
+
+    @Test("Pausing while a Book loads takes the Play back: it's loaded paused")
+    func pauseWhileLoading() async throws {
+        try fixture.addBook("first")
+        let player = fixture.player()
+        fixture.audio.holdsLoads = true
+        let playing = Task { await player.play(bookID: "first") }
+        await fixture.settle()
+        #expect(player.state == .loading)
+
+        player.pause()
+        await fixture.audio.finishLoads()
+        await playing.value
+
+        #expect(player.state == .paused)
+        #expect(!fixture.audio.isPlaying)
+    }
+
+    @Test("A Book whose files were renamed on the Server since plays from the files that were downloaded")
+    func renamedOnServer() async throws {
+        try fixture.addBook("first")
+        try fixture.renameTracksOnServer("first")
+        let player = fixture.player()
+
+        await player.play(bookID: "first")
+
+        #expect(player.state == .playing)
+        #expect(player.damaged == nil)
+        #expect(fixture.audio.loadedFiles == fixture.fileURLs("first"))
+        #expect(try fixture.database.downloadStatus(ofBook: "first")?.state == .downloaded)
+    }
+
     @Test("Going to the background saves the position at once while playing")
     func background() async throws {
         try fixture.addBook("first")

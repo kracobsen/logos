@@ -124,26 +124,25 @@ public actor Auth {
         log.notice("Signed in again")
     }
 
-    /// Signing out: a best-effort `POST /logout` with the refresh token (so the Server revokes it), then the stored
-    /// pair and the credentials are cleared. From then on every call fails with ``AuthError/needsSignIn`` without
-    /// reaching the Server.
+    /// Signing out: the stored pair and the credentials are cleared, then comes a best-effort `POST /logout` with the
+    /// refresh token (so the Server revokes it). Cleared first, so nothing is left if Logos is quit while it waits for
+    /// the Server. From then on every call fails with ``AuthError/needsSignIn`` without reaching the Server.
     public func signOut() async {
         let refreshToken = tokens?.refreshToken ?? (try? tokenStore.load())?.refreshToken
         needsSignIn = true
         tokens = nil
         refreshing?.cancel()
         refreshing = nil
-        if let refreshToken {
-            do {
-                try await api.logOut(on: server, refreshToken: refreshToken)
-            } catch {
-                log.info("Logout failed (best effort): \(String(describing: error), privacy: .public)")
-            }
-        }
         do {
             try tokenStore.clear()
         } catch {
             log.error("Couldn't clear the tokens and credentials: \(String(describing: error), privacy: .public)")
+        }
+        guard let refreshToken else { return }
+        do {
+            try await api.logOut(on: server, refreshToken: refreshToken)
+        } catch {
+            log.info("Logout failed (best effort): \(String(describing: error), privacy: .public)")
         }
     }
 
@@ -157,6 +156,7 @@ public actor Auth {
         do {
             return try await refreshed(replacing: current)
         } catch .server(let error) where expiry > clock.now {
+            if needsSignIn { throw .needsSignIn }  // signed out meanwhile, which stopped the refresh
             log.info(
                 "Refreshing ahead of time failed (\(String(describing: error), privacy: .public)); using the current token"
             )

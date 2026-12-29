@@ -126,7 +126,7 @@ public final class LibraryModel {
 
     private func observeSeries() async {
         do {
-            for try await series in database.librarySeriesUpdates() where Set(series) != Set(self.series) {
+            for try await series in database.librarySeriesUpdates() where series != self.series {
                 self.series = series
                 await rebuildCatalog()
             }
@@ -142,7 +142,8 @@ public final class LibraryModel {
                 if sort == .recentlyListened {
                     order = catalog.ordered(by: sort, progress: progress)
                 }
-                showResults()
+                // While a Book plays this comes every second: only filter thousands of rows again if it can matter.
+                if sort == .recentlyListened || filter != .all { showResults() }
             }
         } catch {
             log.error("Stopped observing progress: \(String(describing: error), privacy: .public)")
@@ -210,7 +211,7 @@ public final class LibraryModel {
 
     private func run(_ trigger: SyncTrigger) async -> SyncOutcome {
         isSyncing = true
-        isFirstSync = lastUpdated == nil
+        isFirstSync = isFirstSync || lastUpdated == nil  // another trigger can join the first sync
         defer {
             isSyncing = false
             isFirstSync = false

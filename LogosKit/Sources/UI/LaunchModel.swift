@@ -8,16 +8,10 @@ import Sync
 /// Decides what launch shows: sign-in when signed out, the tab shell when a Server identity is saved.
 ///
 /// Reads the identity straight away, so a signed-in launch shows the tab shell (with its Library rows) in its first
-/// frame, then follows the database (ADR 0001). While signed in it holds the Library tab's model, built for that
-/// identity.
+/// frame, then follows the database (ADR 0001). While signed in it holds the tabs' models, built for that identity.
 @Observable
 public final class LaunchModel {
-    public private(set) var identity: ServerIdentity? {
-        didSet {
-            guard identity != oldValue else { return }
-            makeModels()
-        }
-    }
+    public private(set) var identity: ServerIdentity?
     /// The Library tab's model, while signed in.
     public private(set) var library: LibraryModel?
     /// The In Progress tab's model, while signed in.
@@ -81,16 +75,18 @@ public final class LaunchModel {
     /// Follows the identity in the database until cancelled.
     public func observe() async {
         do {
-            for try await identity in database.serverIdentityUpdates() {
+            for try await identity in database.serverIdentityUpdates() where identity != self.identity {
                 self.identity = identity
+                makeModels()
             }
         } catch {
             log.error("Stopped observing the Server identity: \(String(describing: error), privacy: .public)")
         }
     }
 
-    /// Builds (or drops) every model for the current identity. In this order: Explore gets the covers, and the
-    /// connection models get Downloads and Settings.
+    /// Builds (or drops) every model for the current identity. Not from a `didSet` on ``identity``: with `@Observable`
+    /// that runs in `init` too, and launch would read the whole Library twice. In this order: Explore gets the covers,
+    /// and the connection models get Downloads and Settings.
     private func makeModels() {
         library = identity.map(makeLibrary)
         inProgress = library.map(makeInProgress)

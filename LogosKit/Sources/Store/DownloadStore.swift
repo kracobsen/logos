@@ -53,9 +53,12 @@ extension AppDatabase {
 
     /// Puts the Book at the end of the Download queue. A Book already queued, downloading or downloaded is left as it
     /// is; a failed one goes to the end again (Retry), keeping its verified files and partial data but starting its
-    /// attempts and size mismatches afresh.
+    /// attempts and size mismatches afresh. A Not on Server Book can't be downloaded, so it isn't queued: a failed
+    /// Download would have the next sync delete it.
     public func queueDownload(ofBook bookID: String) throws {
         try pool.write { db in
+            guard try Bool.fetchOne(db, sql: "SELECT notOnServer FROM book WHERE id = ?", arguments: [bookID]) != true
+            else { return }
             let state = try String.fetchOne(db, sql: "SELECT state FROM download WHERE bookID = ?", arguments: [bookID])
             guard state == nil || state == DownloadState.failed.rawValue else { return }
             try db.execute(

@@ -18,12 +18,14 @@ extension SessionOutbox {
     /// Sends whenever a new Finished change is queued, until cancelled. Finished set or cleared by hand on a Book
     /// that isn't playing stops nothing, so the other triggers wouldn't send it until the next foreground.
     public func sendOnFinishedChanges() async {
-        var known: Set<FinishedChange>?
+        // Changes already there count as new: one made before this started observing would otherwise wait for another
+        // trigger.
+        var known: Set<FinishedChange> = []
         do {
             for try await changes in database.pendingFinishedChangeUpdates() {
                 let current = Set(changes)
                 defer { known = current }
-                guard let known, !current.isSubset(of: known) else { continue }
+                guard !current.isSubset(of: known) else { continue }
                 await send()
             }
         } catch {

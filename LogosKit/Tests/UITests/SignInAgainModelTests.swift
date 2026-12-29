@@ -114,4 +114,19 @@ struct SignInAgainModelTests {
         #expect(model.isPresented)
         #expect(!resumed)
     }
+
+    @Test("Once signed in again, the sheet is ready for another try, whatever is still resuming")
+    func readyWhileResuming() async throws {
+        let app = try await SignedInApp()
+        var wasWorking: Bool?
+        var model: SignInAgainModel?
+        model = self.model(app) { wasWorking = model?.isWorking }
+        await enterNeedsSignIn(app)
+
+        model?.open()
+        model?.password = "listenerpass"
+        await model?.submit()
+
+        #expect(wasWorking == false)
+    }
 }

@@ -70,7 +70,7 @@ xcrun devicectl device process launch --device "<your iPhone>" no.kracobsen.logo
 
 - `Logos.xcodeproj` / `Logos/`: a thin app target (entitlements, Info, signing, `@main`) that wires everything together.
 - `LogosKit/`: a local Swift package holding every module: `Domain`, `ServerAPI`, `Store` (GRDB), `Sync`, `Downloads`, `Playback` and `UI`. Allowed dependencies between them are listed in `LogosKit/Package.swift` and enforced by `scripts/check-module-graph.sh`.
-- `LogosUITests/`: the XCUITest smoke test and performance tests.
+- `LogosUITests/`: the XCUITest smoke test, performance tests and Explore's accessibility tests.
 - `Config/`: all build settings (`*.xcconfig`), `Info.plist` and entitlements.
 - `docs/adr/`: architecture decisions. `docs/performance-budgets.md`: the performance budgets. `docs/releasing.md`: TestFlight releases.
 

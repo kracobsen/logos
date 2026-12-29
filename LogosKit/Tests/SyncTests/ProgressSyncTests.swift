@@ -49,6 +49,28 @@ struct ProgressSyncTests {
         #expect(try fixture.database.progress(ofBook: "b")?.isFinished == true)
     }
 
+    @Test("Progress that arrives after signing in as someone else isn't adopted")
+    func signedInAsSomeoneElseMeanwhile() async throws {
+        let fixture = try await SignedInFixture()
+        try fixture.haveLibrary(["a"])
+        fixture.server.progress = [
+            FetchedProgress(bookID: "a", position: 900, isFinished: false, lastUpdate: fixture.ms(60))
+        ]
+        let database = fixture.database
+        let identity = try #require(try database.serverIdentity())
+        fixture.server.beforeHandling { request in
+            guard case .progress = request else { return }
+            try? database.saveServerIdentity(
+                ServerIdentity(
+                    serverURL: identity.serverURL, userID: "someone-else", username: "someone",
+                    libraryID: identity.libraryID, libraryName: identity.libraryName))
+        }
+
+        #expect(await fixture.progressSync().fetch() == .notNeeded)
+
+        #expect(try database.progress(ofBook: "a") == nil)
+    }
+
     @Test("Local progress changed more recently than the Server's is kept", arguments: [-60.0, 0])
     func localNewerWins(serverSecondsLater: TimeInterval) async throws {
         let fixture = try await SignedInFixture()
