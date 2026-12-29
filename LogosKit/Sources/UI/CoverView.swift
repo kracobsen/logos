@@ -41,19 +41,33 @@ struct CoverImage<Content: View>: View {
     @ViewBuilder let content: (UIImage?) -> Content
 
     @Environment(CoverImages.self) private var images: CoverImages?
-    @State private var image: UIImage?
+    @State private var decoded: Decoded?
+
+    /// Which Book the image is of: the player's view stays while its Book changes.
+    private struct Decoded {
+        let bookID: String
+        let image: UIImage?
+    }
+
+    private struct Source: Hashable {
+        let bookID: String
+        let version: Int64?
+    }
 
     var body: some View {
         let version = images?.version(ofBook: bookID)
+        let image = decoded?.bookID == bookID ? decoded?.image : nil
         content(
             version == nil ? nil : (image ?? images?.cachedImage(forBook: bookID, maxPixelSize: maxPixelSize))
         )
-        .task(id: version) {
+        .task(id: Source(bookID: bookID, version: version)) {
             guard let images, let version else {
-                image = nil
+                decoded = nil
                 return
             }
-            image = await images.image(forBook: bookID, version: version, maxPixelSize: maxPixelSize)
+            let image = await images.image(forBook: bookID, version: version, maxPixelSize: maxPixelSize)
+            guard !Task.isCancelled else { return }
+            decoded = Decoded(bookID: bookID, image: image)
         }
     }
 }

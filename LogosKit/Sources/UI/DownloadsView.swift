@@ -208,10 +208,10 @@ struct DownloadButton: View {
             Button {
                 downloads.startDownload(bookID)
             } label: {
-                Image(systemName: "arrow.down.circle")
+                Image(systemName: action == .failed ? "exclamationmark.arrow.circlepath" : "arrow.down.circle")
                     .font(.title2)
             }
-            .accessibilityLabel("Download")
+            .accessibilityLabel(action == .failed ? "Download failed · Try again" : "Download")
         case .queued:
             Image(systemName: "clock")
                 .font(.title3)

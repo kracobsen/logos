@@ -15,7 +15,7 @@ extension BookDetailModelTests {
             database: database, files: try DownloadFiles(directory: directory.appending(path: "Downloads")),
             audio: FakeAudioPlayer(), clock: clock)
         let model = library().detail(for: "first-light")
-        let observing = Task { await model.progress.observe() }
+        let observing = Task { await model.observe() }
         defer { observing.cancel() }
         #expect(!model.isFinished)
 
@@ -42,7 +42,7 @@ extension BookDetailModelTests {
             database: database, files: try DownloadFiles(directory: directory.appending(path: "Downloads")),
             audio: FakeAudioPlayer(), clock: clock)
         let model = library().detail(for: "first-light")
-        let observing = Task { await model.progress.observe() }
+        let observing = Task { await model.observe() }
         defer { observing.cancel() }
         #expect(model.finishedToggle.title == "Mark as Finished")
         #expect(model.finishedToggle.systemImage == "checkmark.circle")

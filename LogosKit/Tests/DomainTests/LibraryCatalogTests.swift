@@ -161,6 +161,17 @@ struct LibraryCatalogTests {
         #expect(!byTitle.showsIndex)
     }
 
+    @Test("Series in search results sort like the Series tab: a leading article is ignored, equal names go by id")
+    func searchSeriesOrder() {
+        let names = [("s1", "Zebra Saga"), ("s2", "The Middle Saga"), ("s4", "Alpha Saga"), ("s3", "Alpha Saga")]
+        let series = names.map { LibrarySeries(id: $0.0, name: $0.1, bookIDs: ["b"]) }
+        let results = LibraryCatalog(rows: [], series: series).results(LibraryQuery(search: "saga"), progress: [:])
+
+        #expect(results.series.map(\.id) == ["s3", "s4", "s2", "s1"])
+        let tab = names.map { SeriesSummary(id: $0.0, name: $0.1, bookCount: 1) }.sortedByName()
+        #expect(results.series.map(\.id) == tab.map(\.id))
+    }
+
     @Test("Search respects the filter: Books outside it and Series with none of their Books in it are left out")
     func searchRespectsFilter() {
         let progress = Dictionary(uniqueKeysWithValues: [progress("b2", ago: 5)])

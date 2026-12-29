@@ -24,6 +24,7 @@ struct PlayerChrome: ViewModifier {
                 if let player {
                     if player.book == nil, let damaged = player.damaged {
                         DamagedDownloadView(damaged: damaged) { showsPlayer = false }
+                            .onAppear { sheetShowsDamage = true }  // also when no Book was loaded before
                     } else {
                         PlayerSheet(player: player)
                             .presentationDetents([.large])

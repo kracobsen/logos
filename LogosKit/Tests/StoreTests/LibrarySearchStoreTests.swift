@@ -41,7 +41,7 @@ struct LibrarySearchStoreTests {
         #expect(try await updates.next() == ["a": first, "b": second])
     }
 
-    @Test("Series list each Series once, with its Books in reading order (by sequence, unnumbered last)")
+    @Test("Series list each Series once, by id, with its Books")
     func series() async throws {
         let books = ["Two", "One", "Half", "Loose", "Solo"].map { listedBook($0) }
         try database.applyLibraryList(books, syncedAt: .now)
@@ -59,9 +59,9 @@ struct LibrarySearchStoreTests {
         let series = try database.librarySeries()
 
         #expect(
-            series.sorted { $0.name < $1.name } == [
-                LibrarySeries(id: "x", name: "Extras", bookIDs: ["Half"]),
+            series == [
                 LibrarySeries(id: "saga", name: "Fixture Saga", bookIDs: ["One", "Half", "Two", "Loose"]),
+                LibrarySeries(id: "x", name: "Extras", bookIDs: ["Half"]),
             ])
         var updates = database.librarySeriesUpdates().makeAsyncIterator()
         #expect(try await updates.next()?.count == 2)
