@@ -52,16 +52,15 @@ CI (`.github/workflows/ci.yml`) runs all three on every PR. Unit tests use Swift
 
 ### Integration tests
 
-`scripts/integration-test.sh` runs the `IntegrationTests` target (ServerAPI and Sync against a real Server). It generates the fixture Library (`scripts/integration/make-fixture-library.sh`), starts audiobookshelf 2.37.1 (pinned by digest) in Docker on a free `127.0.0.1` port, seeds it (root `root`/`rootpass`, user `listener`/`listenerpass`, one book Library "Fixtures"), runs the tests, fails if any were skipped, and tears everything down. `--serve` starts and seeds the Server and prints its address for manual poking. Extra arguments go to xcodebuild, e.g. `-only-testing:IntegrationTests/HarnessTests`.
+`scripts/integration-test.sh` runs the `IntegrationTests` target (ServerAPI and Sync) against a throwaway audiobookshelf in Docker. The script's header covers `--serve`, `--ui`, narrowing and the environment variables.
 
 - Needs Docker; CI doesn't run it. A PR touching ServerAPI or Sync attaches its result.
-- Tests get the Server from `IntegrationServer.current()`, which rejects any non-loopback URL. Never point integration tests at a real Server. The credentials above belong to the throwaway container only.
-- The `IntegrationTests` target is outside the `Logos` scheme, so `scripts/test.sh` doesn't run it, and its Server tests skip when the harness isn't running.
-- `scripts/integration-test.sh --ui` runs the app's UI smoke test instead (`LogosUITests/SmokeTests`, XCUITest: sign in, browse, download, play) against the same Server. `KEEP_RESULTS=<dir>` keeps the xcresult.
+- Never point integration tests at a real Server. The credentials in the script belong to the throwaway container only.
+- `scripts/test.sh` doesn't run `IntegrationTests` (it's outside the `Logos` scheme), and its Server tests skip when the harness isn't running.
 
 ### UI tests and test launches
 
-`LogosUITests` (XCUITest, in the Xcode project) holds the smoke test (scheme `LogosUITests`, Debug) and the performance tests (scheme `LogosPerformance`, the `Performance` configuration: Release plus test launches; see `docs/performance-budgets.md`). Builds with the `LOGOS_TEST_LAUNCH` condition (Debug and Performance, never Release) read `LOGOS_TEST_LAUNCH` from the launch environment (`Logos/TestLaunch.swift`): `signedOut` (fresh data, plain HTTP to a loopback Server allowed) or `library940`/`library3000` (signed in to an offline fake Server with a generated `FixtureLibrary`). Release keeps HTTPS-only sign-in and its real data. Find UI elements by what the listener sees (labels, tab titles), so the tests survive layout changes.
+`LogosUITests` holds the smoke test (run it with `scripts/integration-test.sh --ui`) and the performance tests (see `docs/performance-budgets.md`). The `LOGOS_TEST_LAUNCH` modes are documented in `Logos/TestLaunch.swift`. Find UI elements by what the listener sees (labels, tab titles), so the tests survive layout changes.
 
 ## Manual checklists
 
